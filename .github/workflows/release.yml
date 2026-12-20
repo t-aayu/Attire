@@ -68,14 +68,33 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x gradlew
 
-      - name: Run unit tests, lint, and build APK
-        run: ./gradlew testDebugUnitTest lintDebug assembleDebug --no-daemon
+      - name: Configure release signing
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > attire-release.jks
+          cat <<EOF > keystore.properties
+          storeFile=../attire-release.jks
+          storePassword=${RELEASE_KEYSTORE_PASSWORD}
+          keyAlias=${RELEASE_KEY_ALIAS}
+          keyPassword=${RELEASE_KEY_PASSWORD}
+          EOF
+
+      - name: Run unit tests, lint, and build signed release APK
+        run: ./gradlew testDebugUnitTest lintDebug assembleRelease --no-daemon
 
       - name: Package release APK
         run: |
           mkdir -p release-artifacts
-          cp app/build/outputs/apk/debug/app-debug.apk "release-artifacts/${{ steps.meta.outputs.apk_name }}"
+          cp app/build/outputs/apk/release/app-release.apk "release-artifacts/${{ steps.meta.outputs.apk_name }}"
           ls -lh "release-artifacts/${{ steps.meta.outputs.apk_name }}"
+
+      - name: Clean up signing files
+        if: always()
+        run: rm -f attire-release.jks keystore.properties
 
       - name: Create or update GitHub Release
         env:
