@@ -1,0 +1,95 @@
+name: Release APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      phase:
+        description: "Phase number (x) — builds attire-phase-x-v0.0.x.apk"
+        required: true
+        default: "0"
+        type: string
+  push:
+    tags:
+      - "phase-*"
+      - "v0.0.*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve phase and release metadata
+        id: meta
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            PHASE="${{ github.event.inputs.phase }}"
+          else
+            REF_NAME="${{ github.ref_name }}"
+            if [[ "$REF_NAME" =~ ^phase-([0-9]+) ]]; then
+              PHASE="${BASH_REMATCH[1]}"
+            elif [[ "$REF_NAME" =~ ^v0\.0\.([0-9]+) ]]; then
+              PHASE="${BASH_REMATCH[1]}"
+            else
+              echo "Unsupported tag format: $REF_NAME (expected phase-<x> or v0.0.<x>)"
+              exit 1
+            fi
+          fi
+
+          if ! [[ "$PHASE" =~ ^[0-9]+$ ]]; then
+            echo "Phase must be a non-negative integer, got: $PHASE"
+            exit 1
+          fi
+
+          APK_NAME="attire-phase-${PHASE}-v0.0.${PHASE}.apk"
+          TAG_NAME="phase-${PHASE}-v0.0.${PHASE}"
+          RELEASE_TITLE="Attire Phase ${PHASE} (v0.0.${PHASE})"
+
+          echo "phase=${PHASE}" >> "$GITHUB_OUTPUT"
+          echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
+          echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+          echo "release_title=${RELEASE_TITLE}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make gradlew executable
+        run: chmod +x gradlew
+
+      - name: Run unit tests, lint, and build APK
+        run: ./gradlew testDebugUnitTest lintDebug assembleDebug --no-daemon
+
+      - name: Package release APK
+        run: |
+          mkdir -p release-artifacts
+          cp app/build/outputs/apk/debug/app-debug.apk "release-artifacts/${{ steps.meta.outputs.apk_name }}"
+          ls -lh "release-artifacts/${{ steps.meta.outputs.apk_name }}"
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.meta.outputs.tag_name }}"
+          APK="release-artifacts/${{ steps.meta.outputs.apk_name }}"
+          TITLE="${{ steps.meta.outputs.release_title }}"
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber
+          else
+            gh release create "$TAG" "$APK" \
+              --title "$TITLE" \
+              --notes "Automated Phase ${{ steps.meta.outputs.phase }} build (\`${{ steps.meta.outputs.apk_name }}\`)." \
+              --target "${{ github.sha }}"
+          fi

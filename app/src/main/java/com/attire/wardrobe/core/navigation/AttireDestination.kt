@@ -1,0 +1,23 @@
+package com.attire.wardrobe.core.navigation
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Checkroom
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Today
+import androidx.compose.ui.graphics.vector.ImageVector
+
+enum class PrimaryDestination(
+    val route: String,
+    val label: String,
+    val icon: ImageVector
+) {
+    TODAY("today", "Today", Icons.Outlined.Today),
+    WARDROBE("wardrobe", "Wardrobe", Icons.Outlined.Checkroom),
+    PLANNER("planner", "Planner", Icons.Outlined.CalendarMonth),
+    HISTORY("history", "History", Icons.Outlined.History)
+}
+
+object AttireRoutes {
+    const val SETTINGS = "settings"
+}
