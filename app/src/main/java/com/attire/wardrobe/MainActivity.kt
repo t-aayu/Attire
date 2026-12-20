@@ -1,9 +1,19 @@
 package com.attire.wardrobe
 
+import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
+import com.attire.wardrobe.automation.WorkScheduler
+import com.attire.wardrobe.feature.settings.AutomationAndNotificationsScreen
+import com.attire.wardrobe.feature.settings.BackupRestoreScreen
+import com.attire.wardrobe.feature.settings.BackupRestoreViewModel
+import com.attire.wardrobe.widgets.WidgetUpdater
+import java.time.LocalDate
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -62,6 +72,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val container = (application as AttireApplication).container
+        val launchTarget = intent?.getStringExtra(EXTRA_LAUNCH_TARGET)
         setContent {
             val settingsViewModel: SettingsViewModel = viewModel(
                 factory = SettingsViewModel.Factory(
@@ -77,10 +88,25 @@ class MainActivity : ComponentActivity() {
             ) {
                 AttireShell(
                     container = container,
-                    settingsViewModel = settingsViewModel
+                    settingsViewModel = settingsViewModel,
+                    initialLaunchTarget = launchTarget
                 )
             }
         }
+    }
+
+    companion object {
+        const val EXTRA_LAUNCH_TARGET = "attire_launch_target"
+        const val EXTRA_TARGET_TODAY = "today"
+        const val EXTRA_TARGET_PLANNER = "planner"
+        const val EXTRA_TARGET_LAUNDRY = "laundry"
+        const val EXTRA_TARGET_BACKUP = "backup"
+
+        fun launchIntent(context: Context, target: String): Intent =
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                putExtra(EXTRA_LAUNCH_TARGET, target)
+            }
     }
 }
 
@@ -88,7 +114,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun AttireShell(
     container: AppContainer,
-    settingsViewModel: SettingsViewModel
+    settingsViewModel: SettingsViewModel,
+    initialLaunchTarget: String? = null
 ) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -131,6 +158,49 @@ fun AttireShell(
         )
     )
     val wardrobeUiState by wardrobeViewModel.uiState.collectAsStateWithLifecycle()
+    val appContext = LocalContext.current.applicationContext
+    val startupScope = androidx.compose.runtime.rememberCoroutineScope()
+
+    LaunchedEffect(Unit) {
+        container.backupArchiveManager.recoverInterruptedRestoreIfAny()
+        val todayIso = LocalDate.now().toString()
+        if (preferences.autoPrepEnabled && preferences.lastAutoPrepDateIso != todayIso) {
+            container.dailyPreparationCoordinator.prepareForDate(todayIso)
+            WidgetUpdater.refreshAll(appContext)
+        }
+        when (initialLaunchTarget) {
+            "generate" -> todayViewModel.generateOutfit(false)
+            "add_garment" -> navController.navigate(AttireRoutes.GARMENT_ADD)
+            "history" -> navController.navigate(PrimaryDestination.HISTORY.route)
+            MainActivity.EXTRA_TARGET_LAUNDRY -> navController.navigate(AttireRoutes.LAUNDRY)
+            MainActivity.EXTRA_TARGET_PLANNER -> navController.navigate(PrimaryDestination.PLANNER.route)
+            MainActivity.EXTRA_TARGET_BACKUP -> navController.navigate(AttireRoutes.BACKUP_RESTORE)
+        }
+    }
+
+    LaunchedEffect(
+        preferences.autoPrepEnabled,
+        preferences.autoPrepHour,
+        preferences.autoPrepMinute,
+        preferences.morningReminderEnabled,
+        preferences.eveningPlanningReminderEnabled,
+        preferences.wearConfirmReminderEnabled,
+        preferences.laundryReminderEnabled,
+        preferences.autoWeatherEnabled,
+        preferences.backgroundWeatherInterval,
+        preferences.autoBackupEnabled,
+        preferences.autoBackupTreeUri,
+        preferences.autoBackupRequireCharging
+    ) {
+        WorkScheduler.syncSchedules(appContext, preferences)
+    }
+
+    LaunchedEffect(
+        todayUiState.displayedOutfit?.outfit?.id,
+        todayUiState.confirmedWearRecordsForDate.size
+    ) {
+        WidgetUpdater.refreshAll(appContext)
+    }
 
     Scaffold(
         topBar = {
@@ -342,7 +412,52 @@ fun AttireShell(
                     onTogglePreferenceLearning = settingsViewModel::setPreferenceLearningEnabled,
                     onTogglePostWearPrompt = settingsViewModel::setPostWearPromptEnabled,
                     onDeleteFeedback = settingsViewModel::deleteFeedback,
-                    onResetLearnedPreferences = settingsViewModel::resetLearnedPreferences
+                    onResetLearnedPreferences = settingsViewModel::resetLearnedPreferences,
+                    onOpenAutomationSettings = { navController.navigate(AttireRoutes.AUTOMATION_SETTINGS) },
+                    onOpenBackupRestore = { navController.navigate(AttireRoutes.BACKUP_RESTORE) }
+                )
+            }
+
+            composable(AttireRoutes.AUTOMATION_SETTINGS) {
+                AutomationAndNotificationsScreen(
+                    preferences = preferences,
+                    onBack = { navController.popBackStack() },
+                    onSetAutoPrep = settingsViewModel::setAutoPrep,
+                    onRunPrepCatchUpNow = {
+                        startupScope.launch {
+                            container.dailyPreparationCoordinator.prepareForDate()
+                            WidgetUpdater.refreshAll(appContext)
+                        }
+                    },
+                    onSetMorningReminder = settingsViewModel::setMorningReminder,
+                    onSetEveningReminder = settingsViewModel::setEveningReminder,
+                    onSetWearConfirmReminder = settingsViewModel::setWearConfirmReminder,
+                    onSetLaundryReminder = settingsViewModel::setLaundryReminder,
+                    onSetBackupFailureNotification = settingsViewModel::setBackupFailureNotification,
+                    onSetNotificationPrivacy = settingsViewModel::setNotificationPrivacy,
+                    onToggleWeekday = settingsViewModel::toggleReminderWeekday,
+                    onSetBackgroundWeatherInterval = settingsViewModel::setBackgroundWeatherInterval,
+                    onSetWidgetPrivacyMode = settingsViewModel::setWidgetPrivacyMode,
+                    onRefreshWidgetsNow = { WidgetUpdater.refreshAll(appContext) }
+                )
+            }
+
+            composable(AttireRoutes.BACKUP_RESTORE) {
+                val backupVm: BackupRestoreViewModel = viewModel(
+                    factory = BackupRestoreViewModel.Factory(
+                        backupArchiveManager = container.backupArchiveManager,
+                        credentialStore = container.backupCredentialStore,
+                        preferencesRepository = container.appearancePreferencesRepository,
+                        onAfterRestore = {
+                            WidgetUpdater.refreshAll(appContext)
+                        }
+                    )
+                )
+                val backupState by backupVm.uiState.collectAsStateWithLifecycle()
+                BackupRestoreScreen(
+                    uiState = backupState,
+                    viewModel = backupVm,
+                    onBack = { navController.popBackStack() }
                 )
             }
 

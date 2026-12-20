@@ -6,4 +6,10 @@
     <string name="nav_planner">Planner</string>
     <string name="nav_history">History</string>
     <string name="nav_settings">Settings</string>
+    <string name="widget_compact_description">Compact daily outfit status and dress code</string>
+    <string name="widget_outfit_description">Today\'s outfit combination, weather, and quick actions</string>
+    <string name="shortcut_generate_outfit">Generate Outfit</string>
+    <string name="shortcut_add_garment">Add Garment</string>
+    <string name="shortcut_log_worn">Log Worn Outfit</string>
+    <string name="shortcut_laundry">Laundry</string>
 </resources>

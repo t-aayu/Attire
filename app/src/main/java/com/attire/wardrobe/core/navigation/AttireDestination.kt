@@ -29,6 +29,8 @@ object AttireRoutes {
     const val WEATHER_SETTINGS = "weather_settings"
     const val LAUNDRY = "laundry"
     const val FAVOURITE_OUTFITS = "favourite_outfits"
+    const val AUTOMATION_SETTINGS = "automation_settings"
+    const val BACKUP_RESTORE = "backup_restore"
 
     fun garmentEdit(garmentId: String): String = "garment/edit/$garmentId"
     fun garmentDetails(garmentId: String): String = "garment/details/$garmentId"

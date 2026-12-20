@@ -17,8 +17,8 @@
 - Users manually search or enter coordinates; `Mussoorie, Uttarakhand, India` is offered as a one-tap suggestion when no location is configured.
 
 ## Caching, Refresh & Override Precedence
-- Persistent Room cache (`weather_locations` & `weather_cache` in `AttireDatabase` v4) keyed per `locationId`.
-- Foreground refresh only (default freshness threshold: 4 hours; configurable 2h, 4h, 6h, 12h, Manual only).
+- Persistent Room cache (`weather_locations` & `weather_cache` in `AttireDatabase` v6) keyed per `locationId`.
+- Foreground refresh plus optional WorkManager background refresh (`WeatherRefreshWorker`, configurable 4h, 6h, 12h, or Foreground only; default 4h cache freshness).
 - Concurrent fetch deduplication via `Mutex` + in-flight `Deferred`; failed refreshes retain valid cached forecasts.
 - `HourlyWeatherAggregator` aggregates covered hours in the location's `ZoneId` for `Morning (06–10)`, `Daytime (10–17)`, `Evening (17–22)`, and `Full day (06–22)`, excluding elapsed hours on the current day.
 - **Manual Override Precedence:** Manual weather (`MANUAL`) or `Ignore Weather` scoped to `(date, segment, location)` takes precedence over automatic forecasts and is never overwritten by foreground refreshes.

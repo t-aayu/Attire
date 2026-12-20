@@ -26,9 +26,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         OutfitFeedbackEntity::class,
         AvailabilityEventEntity::class,
         OutfitPlanEntity::class,
-        OutfitPlanItemEntity::class
+        OutfitPlanItemEntity::class,
+        BackupHistoryEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 abstract class AttireDatabase : RoomDatabase() {
@@ -43,6 +44,7 @@ abstract class AttireDatabase : RoomDatabase() {
     abstract fun outfitFeedbackDao(): OutfitFeedbackDao
     abstract fun availabilityEventDao(): AvailabilityEventDao
     abstract fun outfitPlanDao(): OutfitPlanDao
+    abstract fun backupHistoryDao(): BackupHistoryDao
 
     companion object {
         private const val DATABASE_NAME = "attire_wardrobe.db"
@@ -394,13 +396,36 @@ abstract class AttireDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS backup_history (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        operationTypeCode TEXT NOT NULL,
+                        originCode TEXT NOT NULL,
+                        timestampEpochMs INTEGER NOT NULL,
+                        fileName TEXT,
+                        destinationLabel TEXT,
+                        sizeBytes INTEGER,
+                        verificationPassed INTEGER NOT NULL,
+                        success INTEGER NOT NULL,
+                        restoreModeCode TEXT,
+                        summaryMessage TEXT
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_backup_history_timestampEpochMs ON backup_history (timestampEpochMs)")
+            }
+        }
+
         fun build(context: Context): AttireDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 AttireDatabase::class.java,
                 DATABASE_NAME
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                 .build()
     }
 }

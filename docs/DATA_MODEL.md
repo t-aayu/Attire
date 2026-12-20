@@ -1,6 +1,16 @@
 # Data Model
 
-## Implemented in Phase 3 (Room Schema v5)
+## Implemented in Phase 4 (Room Schema v6)
+
+### Phase 1–3 Tables (Preserved via `MIGRATION_1_2` -> `MIGRATION_4_5`)
+- `garments`, `garment_photos`, `garment_sets`, `garment_set_members`, `dress_templates`, `dress_template_slots`, `selected_outfits`, `selected_outfit_items`, `weather_locations`, `weather_cache`, `wear_records`, `wear_record_items`, `favourite_outfits`, `favourite_outfit_items`, `outfit_feedback`, `availability_events`, `outfit_plans`, `outfit_plan_items`
+
+### Phase 4 Tables & Secure Storage (Added via `MIGRATION_5_6`)
+- **`backup_history`** (`BackupHistoryEntity`):
+  - `id`, `operationTypeCode`, `originCode`, `timestampEpochMs`, `fileName`, `destinationLabel`, `sizeBytes`, `verificationPassed`, `success`, `restoreModeCode`, `summaryMessage`.
+  - Index: `(timestampEpochMs)`.
+- **Android Keystore (`AndroidKeystoreBackupCredentialStore`)**:
+  - AES-256-GCM encrypted automatic backup password stored in app-private `filesDir/backup_cred.enc` (never exported in `.attirebackup`).
 
 ### Phase 1 Tables (Preserved via `MIGRATION_1_2`)
 - `garments`, `garment_photos`, `garment_sets`, `garment_set_members`

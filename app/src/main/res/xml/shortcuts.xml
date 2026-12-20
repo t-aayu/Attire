@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="generate_outfit"
+        android:shortcutShortLabel="@string/shortcut_generate_outfit">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.attire.wardrobe.MainActivity"
+            android:targetPackage="com.attire.wardrobe">
+            <extra android:name="attire_launch_target" android:value="generate" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="add_garment"
+        android:shortcutShortLabel="@string/shortcut_add_garment">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.attire.wardrobe.MainActivity"
+            android:targetPackage="com.attire.wardrobe">
+            <extra android:name="attire_launch_target" android:value="add_garment" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="log_worn"
+        android:shortcutShortLabel="@string/shortcut_log_worn">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.attire.wardrobe.MainActivity"
+            android:targetPackage="com.attire.wardrobe">
+            <extra android:name="attire_launch_target" android:value="history" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutId="open_laundry"
+        android:shortcutShortLabel="@string/shortcut_laundry">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="com.attire.wardrobe.MainActivity"
+            android:targetPackage="com.attire.wardrobe">
+            <extra android:name="attire_launch_target" android:value="laundry" />
+        </intent>
+    </shortcut>
+</shortcuts>

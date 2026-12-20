@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_outfit_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#0D4248"
+    android:orientation="vertical"
+    android:padding="14dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/widget_outfit_title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="Today's Outfit"
+            android:textColor="#E6F3EB"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/widget_outfit_meta"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="Attire"
+            android:textColor="#DCC18A"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/widget_outfit_items"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="6dp"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:maxLines="2"
+        android:text="Tap to generate today's outfit"
+        android:textColor="#E6F3EB"
+        android:textSize="13sp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:id="@+id/widget_outfit_footnote"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="Offline-first"
+            android:textColor="#B9DCD1"
+            android:textSize="11sp" />
+
+        <Button
+            android:id="@+id/widget_outfit_regen_btn"
+            style="?android:attr/buttonBarButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="32dp"
+            android:minHeight="32dp"
+            android:paddingHorizontal="8dp"
+            android:text="Regenerate"
+            android:textColor="#B9DCD1"
+            android:textSize="11sp" />
+
+        <Button
+            android:id="@+id/widget_outfit_view_btn"
+            style="?android:attr/buttonBarButtonStyle"
+            android:layout_width="wrap_content"
+            android:layout_height="32dp"
+            android:minHeight="32dp"
+            android:paddingHorizontal="8dp"
+            android:text="View"
+            android:textColor="#DCC18A"
+            android:textSize="11sp" />
+    </LinearLayout>
+</LinearLayout>

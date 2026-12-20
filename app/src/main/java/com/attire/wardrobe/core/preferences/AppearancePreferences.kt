@@ -5,16 +5,21 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.attire.wardrobe.core.model.BackgroundWeatherInterval
 import com.attire.wardrobe.core.model.ColdTolerance
 import com.attire.wardrobe.core.model.ExposureLevel
 import com.attire.wardrobe.core.model.GarmentCategory
+import com.attire.wardrobe.core.model.NotificationPrivacyMode
 import com.attire.wardrobe.core.model.RotationPreferenceMode
 import com.attire.wardrobe.core.model.StyleProfile
 import com.attire.wardrobe.core.model.TimeSegment
 import com.attire.wardrobe.core.model.WeatherConnectionStatus
 import com.attire.wardrobe.core.model.WeatherRefreshInterval
+import com.attire.wardrobe.core.model.WidgetPrivacyMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -56,7 +61,39 @@ data class AppearancePreferences(
     val customRotationIntervalsCsv: String = "",
     val preferenceLearningEnabled: Boolean = true,
     val defaultWearSegment: TimeSegment = TimeSegment.ALL_DAY,
-    val postWearPromptEnabled: Boolean = true
+    val postWearPromptEnabled: Boolean = true,
+    // Phase 4: Automation, Notifications, Widgets & Backup
+    val autoPrepEnabled: Boolean = false,
+    val autoPrepHour: Int = 5,
+    val autoPrepMinute: Int = 30,
+    val lastAutoPrepDateIso: String? = null,
+    val lastAutoPrepStatus: String? = null,
+    val morningReminderEnabled: Boolean = false,
+    val morningReminderHour: Int = 6,
+    val morningReminderMinute: Int = 30,
+    val morningNotifyEvenIfNoOutfit: Boolean = false,
+    val eveningPlanningReminderEnabled: Boolean = false,
+    val eveningPlanningHour: Int = 21,
+    val eveningPlanningMinute: Int = 0,
+    val wearConfirmReminderEnabled: Boolean = false,
+    val wearConfirmHour: Int = 20,
+    val wearConfirmMinute: Int = 0,
+    val laundryReminderEnabled: Boolean = false,
+    val backupFailureNotificationEnabled: Boolean = true,
+    val notificationPrivacyMode: NotificationPrivacyMode = NotificationPrivacyMode.SHOW_DETAILS,
+    val reminderWeekdaysCsv: String = "1,2,3,4,5,6,7",
+    val backgroundWeatherInterval: BackgroundWeatherInterval = BackgroundWeatherInterval.EVERY_6_HOURS,
+    val lastBackgroundWeatherError: String? = null,
+    val widgetPrivacyMode: WidgetPrivacyMode = WidgetPrivacyMode.SHOW_DETAILS,
+    val autoBackupEnabled: Boolean = false,
+    val autoBackupHour: Int = 23,
+    val autoBackupMinute: Int = 0,
+    val autoBackupRequireCharging: Boolean = false,
+    val autoBackupTreeUri: String? = null,
+    val autoBackupFolderLabel: String? = null,
+    val lastAutoBackupContentHash: String? = null,
+    val lastSuccessfulBackupEpochMs: Long? = null,
+    val lastAutoBackupStatus: String? = null
 ) {
     fun customRotationIntervals(): Map<GarmentCategory, Int> {
         if (customRotationIntervalsCsv.isBlank()) return emptyMap()
@@ -99,6 +136,37 @@ class AppearancePreferencesRepository(
         val PREFERENCE_LEARNING_ENABLED = booleanPreferencesKey("preference_learning_enabled")
         val DEFAULT_WEAR_SEGMENT = stringPreferencesKey("default_wear_segment")
         val POST_WEAR_PROMPT_ENABLED = booleanPreferencesKey("post_wear_prompt_enabled")
+        val AUTO_PREP_ENABLED = booleanPreferencesKey("auto_prep_enabled")
+        val AUTO_PREP_HOUR = intPreferencesKey("auto_prep_hour")
+        val AUTO_PREP_MINUTE = intPreferencesKey("auto_prep_minute")
+        val LAST_AUTO_PREP_DATE = stringPreferencesKey("last_auto_prep_date")
+        val LAST_AUTO_PREP_STATUS = stringPreferencesKey("last_auto_prep_status")
+        val MORNING_REMINDER_ENABLED = booleanPreferencesKey("morning_reminder_enabled")
+        val MORNING_REMINDER_HOUR = intPreferencesKey("morning_reminder_hour")
+        val MORNING_REMINDER_MINUTE = intPreferencesKey("morning_reminder_minute")
+        val MORNING_NOTIFY_EVEN_IF_NONE = booleanPreferencesKey("morning_notify_even_if_none")
+        val EVENING_PLANNING_ENABLED = booleanPreferencesKey("evening_planning_enabled")
+        val EVENING_PLANNING_HOUR = intPreferencesKey("evening_planning_hour")
+        val EVENING_PLANNING_MINUTE = intPreferencesKey("evening_planning_minute")
+        val WEAR_CONFIRM_ENABLED = booleanPreferencesKey("wear_confirm_enabled")
+        val WEAR_CONFIRM_HOUR = intPreferencesKey("wear_confirm_hour")
+        val WEAR_CONFIRM_MINUTE = intPreferencesKey("wear_confirm_minute")
+        val LAUNDRY_REMINDER_ENABLED = booleanPreferencesKey("laundry_reminder_enabled")
+        val BACKUP_FAILURE_NOTIFY_ENABLED = booleanPreferencesKey("backup_failure_notify_enabled")
+        val NOTIFICATION_PRIVACY_MODE = stringPreferencesKey("notification_privacy_mode")
+        val REMINDER_WEEKDAYS = stringPreferencesKey("reminder_weekdays")
+        val BACKGROUND_WEATHER_INTERVAL = stringPreferencesKey("background_weather_interval")
+        val LAST_BG_WEATHER_ERROR = stringPreferencesKey("last_bg_weather_error")
+        val WIDGET_PRIVACY_MODE = stringPreferencesKey("widget_privacy_mode")
+        val AUTO_BACKUP_ENABLED = booleanPreferencesKey("auto_backup_enabled")
+        val AUTO_BACKUP_HOUR = intPreferencesKey("auto_backup_hour")
+        val AUTO_BACKUP_MINUTE = intPreferencesKey("auto_backup_minute")
+        val AUTO_BACKUP_CHARGING = booleanPreferencesKey("auto_backup_charging")
+        val AUTO_BACKUP_TREE_URI = stringPreferencesKey("auto_backup_tree_uri")
+        val AUTO_BACKUP_FOLDER_LABEL = stringPreferencesKey("auto_backup_folder_label")
+        val LAST_AUTO_BACKUP_HASH = stringPreferencesKey("last_auto_backup_hash")
+        val LAST_SUCCESSFUL_BACKUP_MS = longPreferencesKey("last_successful_backup_ms")
+        val LAST_AUTO_BACKUP_STATUS = stringPreferencesKey("last_auto_backup_status")
     }
 
     val preferencesFlow: Flow<AppearancePreferences> = dataStore.data.map { prefs ->
@@ -118,7 +186,38 @@ class AppearancePreferencesRepository(
             customRotationIntervalsCsv = prefs[Keys.CUSTOM_ROTATION_INTERVALS].orEmpty(),
             preferenceLearningEnabled = prefs[Keys.PREFERENCE_LEARNING_ENABLED] ?: true,
             defaultWearSegment = TimeSegment.fromCode(prefs[Keys.DEFAULT_WEAR_SEGMENT]),
-            postWearPromptEnabled = prefs[Keys.POST_WEAR_PROMPT_ENABLED] ?: true
+            postWearPromptEnabled = prefs[Keys.POST_WEAR_PROMPT_ENABLED] ?: true,
+            autoPrepEnabled = prefs[Keys.AUTO_PREP_ENABLED] ?: false,
+            autoPrepHour = prefs[Keys.AUTO_PREP_HOUR] ?: 5,
+            autoPrepMinute = prefs[Keys.AUTO_PREP_MINUTE] ?: 30,
+            lastAutoPrepDateIso = prefs[Keys.LAST_AUTO_PREP_DATE],
+            lastAutoPrepStatus = prefs[Keys.LAST_AUTO_PREP_STATUS],
+            morningReminderEnabled = prefs[Keys.MORNING_REMINDER_ENABLED] ?: false,
+            morningReminderHour = prefs[Keys.MORNING_REMINDER_HOUR] ?: 6,
+            morningReminderMinute = prefs[Keys.MORNING_REMINDER_MINUTE] ?: 30,
+            morningNotifyEvenIfNoOutfit = prefs[Keys.MORNING_NOTIFY_EVEN_IF_NONE] ?: false,
+            eveningPlanningReminderEnabled = prefs[Keys.EVENING_PLANNING_ENABLED] ?: false,
+            eveningPlanningHour = prefs[Keys.EVENING_PLANNING_HOUR] ?: 21,
+            eveningPlanningMinute = prefs[Keys.EVENING_PLANNING_MINUTE] ?: 0,
+            wearConfirmReminderEnabled = prefs[Keys.WEAR_CONFIRM_ENABLED] ?: false,
+            wearConfirmHour = prefs[Keys.WEAR_CONFIRM_HOUR] ?: 20,
+            wearConfirmMinute = prefs[Keys.WEAR_CONFIRM_MINUTE] ?: 0,
+            laundryReminderEnabled = prefs[Keys.LAUNDRY_REMINDER_ENABLED] ?: false,
+            backupFailureNotificationEnabled = prefs[Keys.BACKUP_FAILURE_NOTIFY_ENABLED] ?: true,
+            notificationPrivacyMode = NotificationPrivacyMode.fromCode(prefs[Keys.NOTIFICATION_PRIVACY_MODE]),
+            reminderWeekdaysCsv = prefs[Keys.REMINDER_WEEKDAYS] ?: "1,2,3,4,5,6,7",
+            backgroundWeatherInterval = BackgroundWeatherInterval.fromCode(prefs[Keys.BACKGROUND_WEATHER_INTERVAL]),
+            lastBackgroundWeatherError = prefs[Keys.LAST_BG_WEATHER_ERROR],
+            widgetPrivacyMode = WidgetPrivacyMode.fromCode(prefs[Keys.WIDGET_PRIVACY_MODE]),
+            autoBackupEnabled = prefs[Keys.AUTO_BACKUP_ENABLED] ?: false,
+            autoBackupHour = prefs[Keys.AUTO_BACKUP_HOUR] ?: 23,
+            autoBackupMinute = prefs[Keys.AUTO_BACKUP_MINUTE] ?: 0,
+            autoBackupRequireCharging = prefs[Keys.AUTO_BACKUP_CHARGING] ?: false,
+            autoBackupTreeUri = prefs[Keys.AUTO_BACKUP_TREE_URI],
+            autoBackupFolderLabel = prefs[Keys.AUTO_BACKUP_FOLDER_LABEL],
+            lastAutoBackupContentHash = prefs[Keys.LAST_AUTO_BACKUP_HASH],
+            lastSuccessfulBackupEpochMs = prefs[Keys.LAST_SUCCESSFUL_BACKUP_MS],
+            lastAutoBackupStatus = prefs[Keys.LAST_AUTO_BACKUP_STATUS]
         )
     }
 
@@ -222,6 +321,112 @@ class AppearancePreferencesRepository(
     suspend fun setPostWearPromptEnabled(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[Keys.POST_WEAR_PROMPT_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setAutoPrepSettings(enabled: Boolean, hour: Int, minute: Int) {
+        dataStore.edit { prefs ->
+            prefs[Keys.AUTO_PREP_ENABLED] = enabled
+            prefs[Keys.AUTO_PREP_HOUR] = hour
+            prefs[Keys.AUTO_PREP_MINUTE] = minute
+        }
+    }
+
+    suspend fun setLastAutoPrepResult(dateIso: String, status: String) {
+        dataStore.edit { prefs ->
+            prefs[Keys.LAST_AUTO_PREP_DATE] = dateIso
+            prefs[Keys.LAST_AUTO_PREP_STATUS] = status
+        }
+    }
+
+    suspend fun setNotificationSettings(
+        morningEnabled: Boolean? = null,
+        morningHour: Int? = null,
+        morningMinute: Int? = null,
+        morningNotifyEvenIfNone: Boolean? = null,
+        eveningEnabled: Boolean? = null,
+        eveningHour: Int? = null,
+        eveningMinute: Int? = null,
+        wearConfirmEnabled: Boolean? = null,
+        wearConfirmHour: Int? = null,
+        wearConfirmMinute: Int? = null,
+        laundryEnabled: Boolean? = null,
+        backupFailureEnabled: Boolean? = null,
+        privacyMode: NotificationPrivacyMode? = null,
+        weekdaysCsv: String? = null
+    ) {
+        dataStore.edit { prefs ->
+            morningEnabled?.let { prefs[Keys.MORNING_REMINDER_ENABLED] = it }
+            morningHour?.let { prefs[Keys.MORNING_REMINDER_HOUR] = it }
+            morningMinute?.let { prefs[Keys.MORNING_REMINDER_MINUTE] = it }
+            morningNotifyEvenIfNone?.let { prefs[Keys.MORNING_NOTIFY_EVEN_IF_NONE] = it }
+            eveningEnabled?.let { prefs[Keys.EVENING_PLANNING_ENABLED] = it }
+            eveningHour?.let { prefs[Keys.EVENING_PLANNING_HOUR] = it }
+            eveningMinute?.let { prefs[Keys.EVENING_PLANNING_MINUTE] = it }
+            wearConfirmEnabled?.let { prefs[Keys.WEAR_CONFIRM_ENABLED] = it }
+            wearConfirmHour?.let { prefs[Keys.WEAR_CONFIRM_HOUR] = it }
+            wearConfirmMinute?.let { prefs[Keys.WEAR_CONFIRM_MINUTE] = it }
+            laundryEnabled?.let { prefs[Keys.LAUNDRY_REMINDER_ENABLED] = it }
+            backupFailureEnabled?.let { prefs[Keys.BACKUP_FAILURE_NOTIFY_ENABLED] = it }
+            privacyMode?.let { prefs[Keys.NOTIFICATION_PRIVACY_MODE] = it.code }
+            weekdaysCsv?.let { prefs[Keys.REMINDER_WEEKDAYS] = it }
+        }
+    }
+
+    suspend fun setBackgroundWeatherInterval(interval: BackgroundWeatherInterval) {
+        dataStore.edit { prefs ->
+            prefs[Keys.BACKGROUND_WEATHER_INTERVAL] = interval.code
+        }
+    }
+
+    suspend fun setLastBackgroundWeatherError(error: String?) {
+        dataStore.edit { prefs ->
+            if (error == null) prefs.remove(Keys.LAST_BG_WEATHER_ERROR)
+            else prefs[Keys.LAST_BG_WEATHER_ERROR] = error
+        }
+    }
+
+    suspend fun setWidgetPrivacyMode(mode: WidgetPrivacyMode) {
+        dataStore.edit { prefs ->
+            prefs[Keys.WIDGET_PRIVACY_MODE] = mode.code
+        }
+    }
+
+    suspend fun setAutoBackupSettings(
+        enabled: Boolean? = null,
+        hour: Int? = null,
+        minute: Int? = null,
+        requireCharging: Boolean? = null,
+        treeUri: String? = null,
+        folderLabel: String? = null
+    ) {
+        dataStore.edit { prefs ->
+            enabled?.let { prefs[Keys.AUTO_BACKUP_ENABLED] = it }
+            hour?.let { prefs[Keys.AUTO_BACKUP_HOUR] = it }
+            minute?.let { prefs[Keys.AUTO_BACKUP_MINUTE] = it }
+            requireCharging?.let { prefs[Keys.AUTO_BACKUP_CHARGING] = it }
+            treeUri?.let { prefs[Keys.AUTO_BACKUP_TREE_URI] = it }
+            folderLabel?.let { prefs[Keys.AUTO_BACKUP_FOLDER_LABEL] = it }
+        }
+    }
+
+    suspend fun clearAutoBackupDestination() {
+        dataStore.edit { prefs ->
+            prefs.remove(Keys.AUTO_BACKUP_TREE_URI)
+            prefs.remove(Keys.AUTO_BACKUP_FOLDER_LABEL)
+            prefs[Keys.AUTO_BACKUP_ENABLED] = false
+        }
+    }
+
+    suspend fun recordBackupOutcome(
+        contentHash: String?,
+        successTimestampMs: Long?,
+        statusMessage: String
+    ) {
+        dataStore.edit { prefs ->
+            contentHash?.let { prefs[Keys.LAST_AUTO_BACKUP_HASH] = it }
+            successTimestampMs?.let { prefs[Keys.LAST_SUCCESSFUL_BACKUP_MS] = it }
+            prefs[Keys.LAST_AUTO_BACKUP_STATUS] = statusMessage
         }
     }
 }

@@ -10,6 +10,10 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface SelectedOutfitDao {
     @Transaction
+    @Query("SELECT * FROM selected_outfits ORDER BY localDateIso DESC")
+    fun observeAll(): Flow<List<SelectedOutfitWithItems>>
+
+    @Transaction
     @Query("SELECT * FROM selected_outfits WHERE localDateIso = :dateIso AND segmentCode = :segmentCode LIMIT 1")
     fun observeForDateAndSegment(dateIso: String, segmentCode: String): Flow<SelectedOutfitWithItems?>
 

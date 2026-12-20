@@ -1,0 +1,337 @@
+package com.attire.wardrobe.data.backup
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class BackupManifest(
+    val formatVersion: Int = CURRENT_FORMAT_VERSION,
+    val appVersion: String,
+    val dbSchemaVersion: Int,
+    val rulePackVersion: String,
+    val createdAtEpochMs: Long,
+    val isEncrypted: Boolean,
+    val counts: BackupRecordCounts,
+    val fileSha256: Map<String, String>
+) {
+    companion object {
+        const val CURRENT_FORMAT_VERSION = 1
+    }
+}
+
+@Serializable
+data class BackupRecordCounts(
+    val garments: Int = 0,
+    val photos: Int = 0,
+    val garmentSets: Int = 0,
+    val dressTemplates: Int = 0,
+    val selectedOutfits: Int = 0,
+    val wearRecords: Int = 0,
+    val outfitPlans: Int = 0,
+    val favouriteOutfits: Int = 0,
+    val feedback: Int = 0,
+    val availabilityEvents: Int = 0,
+    val weatherLocations: Int = 0
+)
+
+@Serializable
+data class BackupGarment(
+    val id: String,
+    val categoryCode: String,
+    val subtype: String? = null,
+    val displayName: String,
+    val availabilityCode: String,
+    val isFavourite: Boolean,
+    val primaryColorCode: String,
+    val primaryColorSourceCode: String,
+    val primaryColorConfirmed: Boolean,
+    val primaryColorSampledRgb: Int? = null,
+    val primaryColorDetectionVersion: String? = null,
+    val secondaryColorCode: String? = null,
+    val secondaryColorSourceCode: String? = null,
+    val secondaryColorConfirmed: Boolean = false,
+    val secondaryColorSampledRgb: Int? = null,
+    val patternCode: String,
+    val warmthCode: String,
+    val formalityTagsCsv: String = "",
+    val brand: String? = null,
+    val fabricOrTexture: String? = null,
+    val seasonTagsCsv: String = "",
+    val fit: String? = null,
+    val isWaterproof: Boolean? = null,
+    val careNotes: String? = null,
+    val notes: String? = null,
+    val setId: String? = null,
+    val availabilityUpdatedAtEpochMs: Long? = null,
+    val createdAtEpochMs: Long,
+    val updatedAtEpochMs: Long,
+    val archivedAtEpochMs: Long? = null
+)
+
+@Serializable
+data class BackupGarmentPhoto(
+    val id: String,
+    val garmentId: String,
+    val archiveEntryPath: String,
+    val relativePath: String,
+    val mimeType: String,
+    val widthPx: Int,
+    val heightPx: Int,
+    val sha256: String,
+    val isPrimary: Boolean,
+    val createdAtEpochMs: Long
+)
+
+@Serializable
+data class BackupGarmentsPayload(
+    val garments: List<BackupGarment> = emptyList(),
+    val photos: List<BackupGarmentPhoto> = emptyList()
+)
+
+@Serializable
+data class BackupGarmentSetMember(
+    val setId: String,
+    val garmentId: String,
+    val roleCode: String,
+    val isRequired: Boolean
+)
+
+@Serializable
+data class BackupGarmentSet(
+    val id: String,
+    val label: String,
+    val typeCode: String,
+    val standalonePolicyCode: String,
+    val createdAtEpochMs: Long,
+    val updatedAtEpochMs: Long,
+    val members: List<BackupGarmentSetMember> = emptyList()
+)
+
+@Serializable
+data class BackupDressTemplateSlot(
+    val templateId: String,
+    val roleCode: String,
+    val allowedCategoriesCsv: String,
+    val requirementCode: String,
+    val requiresMatchingSet: Boolean
+)
+
+@Serializable
+data class BackupDressTemplate(
+    val id: String,
+    val name: String,
+    val description: String? = null,
+    val version: Int,
+    val prohibitedCategoriesCsv: String,
+    val requiresMatchingSet: Boolean,
+    val isBuiltIn: Boolean,
+    val isDefault: Boolean,
+    val isArchived: Boolean,
+    val createdAtEpochMs: Long,
+    val updatedAtEpochMs: Long,
+    val slots: List<BackupDressTemplateSlot> = emptyList()
+)
+
+@Serializable
+data class BackupSelectedOutfitItem(
+    val selectedOutfitId: String,
+    val roleCode: String,
+    val garmentId: String,
+    val displayNameSnapshot: String,
+    val primaryColorCodeSnapshot: String,
+    val categoryCodeSnapshot: String
+)
+
+@Serializable
+data class BackupSelectedOutfit(
+    val id: String,
+    val localDateIso: String,
+    val zoneId: String,
+    val segmentCode: String,
+    val templateId: String,
+    val templateVersion: Int,
+    val styleProfileCode: String,
+    val exposureCode: String,
+    val coldToleranceCode: String,
+    val weatherTempC: Double? = null,
+    val weatherIsRainy: Boolean,
+    val weatherIsWindy: Boolean,
+    val weatherSourceCode: String,
+    val sourceCode: String,
+    val rulePackVersion: String,
+    val isCompliantWithTemplate: Boolean,
+    val lockedGarmentIdsCsv: String,
+    val excludedGarmentIdsCsv: String,
+    val updatedAtEpochMs: Long,
+    val items: List<BackupSelectedOutfitItem> = emptyList()
+)
+
+@Serializable
+data class BackupWearRecordItem(
+    val wearRecordId: String,
+    val roleCode: String,
+    val garmentId: String,
+    val categoryCode: String,
+    val displayNameSnapshot: String,
+    val primaryColorCode: String,
+    val secondaryColorCode: String? = null,
+    val setIdSnapshot: String? = null
+)
+
+@Serializable
+data class BackupWearRecord(
+    val id: String,
+    val localDateIso: String,
+    val zoneId: String,
+    val segmentCode: String,
+    val wornAtEpochMs: Long,
+    val outfitId: String? = null,
+    val templateId: String? = null,
+    val templateNameSnapshot: String? = null,
+    val styleProfileCode: String,
+    val occasion: String? = null,
+    val notes: String? = null,
+    val overrideReason: String? = null,
+    val weatherTempC: Double? = null,
+    val weatherConditionText: String? = null,
+    val weatherPlaceName: String? = null,
+    val sourceCode: String,
+    val createdAtEpochMs: Long,
+    val updatedAtEpochMs: Long,
+    val items: List<BackupWearRecordItem> = emptyList()
+)
+
+@Serializable
+data class BackupOutfitPlanItem(
+    val planId: String,
+    val roleCode: String,
+    val garmentId: String,
+    val categoryCode: String,
+    val displayNameSnapshot: String,
+    val primaryColorCode: String
+)
+
+@Serializable
+data class BackupOutfitPlan(
+    val id: String,
+    val localDateIso: String,
+    val zoneId: String,
+    val segmentCode: String,
+    val templateId: String,
+    val templateNameSnapshot: String? = null,
+    val occasion: String? = null,
+    val notes: String? = null,
+    val manualWeatherTempC: Double? = null,
+    val manualWeatherIsRainy: Boolean? = null,
+    val manualWeatherIsWindy: Boolean? = null,
+    val confirmedWearRecordId: String? = null,
+    val createdAtEpochMs: Long,
+    val updatedAtEpochMs: Long,
+    val items: List<BackupOutfitPlanItem> = emptyList()
+)
+
+@Serializable
+data class BackupFavouriteOutfitItem(
+    val favouriteOutfitId: String,
+    val roleCode: String,
+    val garmentId: String,
+    val categoryCode: String,
+    val displayNameSnapshot: String,
+    val primaryColorCode: String
+)
+
+@Serializable
+data class BackupFavouriteOutfit(
+    val id: String,
+    val name: String,
+    val templateId: String? = null,
+    val notes: String? = null,
+    val createdAtEpochMs: Long,
+    val updatedAtEpochMs: Long,
+    val items: List<BackupFavouriteOutfitItem> = emptyList()
+)
+
+@Serializable
+data class BackupOutfitFeedback(
+    val id: String,
+    val targetKey: String,
+    val typeCode: String,
+    val reasonCode: String? = null,
+    val contextTemplateId: String? = null,
+    val styleProfileCode: String? = null,
+    val occasion: String? = null,
+    val garmentIdsCsv: String,
+    val notes: String? = null,
+    val createdAtEpochMs: Long
+)
+
+@Serializable
+data class BackupAvailabilityEvent(
+    val id: String,
+    val garmentId: String,
+    val previousAvailabilityCode: String,
+    val newAvailabilityCode: String,
+    val eventTimestampEpochMs: Long,
+    val expectedReturnDateIso: String? = null,
+    val actualReturnTimestampEpochMs: Long? = null,
+    val notes: String? = null
+)
+
+@Serializable
+data class BackupWeatherLocation(
+    val id: String,
+    val name: String,
+    val region: String,
+    val country: String,
+    val latitude: Double,
+    val longitude: Double,
+    val zoneId: String,
+    val isDefault: Boolean,
+    val createdAtEpochMs: Long
+)
+
+@Serializable
+data class BackupSettingsPayload(
+    val themeModeCode: String,
+    val useDynamicColor: Boolean,
+    val defaultStyleProfileCode: String,
+    val wardrobeViewModeCode: String,
+    val coldToleranceCode: String,
+    val lastTemplateId: String? = null,
+    val lastExposureCode: String,
+    val lastSegmentCode: String,
+    val autoWeatherEnabled: Boolean,
+    val weatherRefreshIntervalCode: String,
+    val rotationModeCode: String,
+    val customRotationIntervalsCsv: String,
+    val preferenceLearningEnabled: Boolean,
+    val defaultWearSegmentCode: String,
+    val postWearPromptEnabled: Boolean,
+    val autoPrepEnabled: Boolean,
+    val autoPrepHour: Int,
+    val autoPrepMinute: Int,
+    val morningReminderEnabled: Boolean,
+    val morningReminderHour: Int,
+    val morningReminderMinute: Int,
+    val morningNotifyEvenIfNoOutfit: Boolean,
+    val eveningPlanningReminderEnabled: Boolean,
+    val eveningPlanningHour: Int,
+    val eveningPlanningMinute: Int,
+    val wearConfirmReminderEnabled: Boolean,
+    val wearConfirmHour: Int,
+    val wearConfirmMinute: Int,
+    val laundryReminderEnabled: Boolean,
+    val backupFailureNotificationEnabled: Boolean,
+    val notificationPrivacyModeCode: String,
+    val reminderWeekdaysCsv: String,
+    val backgroundWeatherIntervalCode: String,
+    val widgetPrivacyModeCode: String
+)
+
+@Serializable
+data class RestoreJournal(
+    val operationId: String,
+    val phase: String, // "STAGING", "DB_APPLIED", "FILES_COMMITTED"
+    val stagingDirPath: String,
+    val safetyBackupPath: String? = null,
+    val startedAtEpochMs: Long
+)

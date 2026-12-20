@@ -27,8 +27,14 @@
 - [x] Dedicated Laundry & Dry Cleaning screen, Favourite Outfits screen, and date-specific Outfit Planner
 - [x] `PHASE_3_DEVICE_TEST_CHECKLIST.md` & `PHASE_3_TEST_REPORT.md`
 
-## Phase 4 (Awaiting Owner Approval)
-- [ ] Confirm wear & wear history (F17–F18)
-- [ ] Outfit feedback & bounded preference learning (F20)
-- [ ] Laundry tracking & wear rotation activation (F21–F22)
-- [ ] Future outfit planning (F23)
+## Phase 4
+- [x] `BackupCrypto` (PBKDF2-HMAC-SHA256 + AES-256-GCM), `AndroidKeystoreBackupCredentialStore`, `BackupArchiveManager` (streaming ZIP, SAF, verify, preview, merge-first, full replacement, pre-restore safety backup, crash recovery journal), `BackupRetentionManager` (7 daily / 4 weekly)
+- [x] `DailyPreparationCoordinator`, `DailyPrepWorker`, `WeatherRefreshWorker`, `AutoBackupWorker`, `WorkScheduler`
+- [x] `AttireNotificationManager` (5 channels, privacy modes, `POST_NOTIFICATIONS` permission flow)
+- [x] `AttireCompactWidgetProvider` (2×2), `AttireOutfitWidgetProvider` (4×2), `WidgetStateBuilder`, and `shortcuts.xml`
+- [x] `AutomationAndNotificationsScreen`, `BackupRestoreScreen`, Room v6 (`backup_history`, `MIGRATION_5_6`)
+- [x] `PHASE_4_DEVICE_TEST_CHECKLIST.md` & `PHASE_4_TEST_REPORT.md`
+
+## Phase 5 (Awaiting Owner Approval)
+- [ ] Weekly planner, packing assistant & insights (F25–F27)
+- [ ] Optional integrations & advanced rule management (F34–F35)

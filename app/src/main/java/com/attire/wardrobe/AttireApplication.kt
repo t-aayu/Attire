@@ -1,8 +1,12 @@
 package com.attire.wardrobe
 
 import android.app.Application
+import com.attire.wardrobe.automation.DailyPreparationCoordinator
 import com.attire.wardrobe.core.database.AttireDatabase
 import com.attire.wardrobe.core.preferences.AppearancePreferencesRepository
+import com.attire.wardrobe.data.backup.AndroidKeystoreBackupCredentialStore
+import com.attire.wardrobe.data.backup.BackupArchiveManager
+import com.attire.wardrobe.data.backup.BackupCredentialStore
 import com.attire.wardrobe.data.local.AndroidColorDetector
 import com.attire.wardrobe.data.local.AndroidKeystoreApiKeyStore
 import com.attire.wardrobe.data.local.ApiKeyStore
@@ -133,6 +137,35 @@ class AppContainer(application: Application) {
         OutfitPlanRepository(
             database = database,
             dao = database.outfitPlanDao()
+        )
+    }
+
+    val backupCredentialStore: BackupCredentialStore by lazy {
+        AndroidKeystoreBackupCredentialStore(application)
+    }
+
+    val backupArchiveManager: BackupArchiveManager by lazy {
+        BackupArchiveManager(
+            context = application,
+            database = database,
+            preferencesRepository = appearancePreferencesRepository,
+            photoStorageManager = photoStorageManager
+        )
+    }
+
+    val dailyPreparationCoordinator: DailyPreparationCoordinator by lazy {
+        DailyPreparationCoordinator(
+            wardrobeRepository = wardrobeRepository,
+            garmentSetRepository = garmentSetRepository,
+            dressTemplateRepository = dressTemplateRepository,
+            selectedOutfitRepository = selectedOutfitRepository,
+            wearHistoryRepository = wearHistoryRepository,
+            outfitPlanRepository = outfitPlanRepository,
+            favouriteOutfitRepository = favouriteOutfitRepository,
+            feedbackRepository = feedbackRepository,
+            weatherRepository = weatherRepository,
+            preferencesRepository = appearancePreferencesRepository,
+            recommendationEngine = recommendationEngine
         )
     }
 }

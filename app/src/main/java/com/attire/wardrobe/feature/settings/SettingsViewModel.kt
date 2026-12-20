@@ -3,12 +3,15 @@ package com.attire.wardrobe.feature.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.attire.wardrobe.core.model.BackgroundWeatherInterval
 import com.attire.wardrobe.core.model.ColdTolerance
 import com.attire.wardrobe.core.model.GarmentCategory
+import com.attire.wardrobe.core.model.NotificationPrivacyMode
 import com.attire.wardrobe.core.model.OutfitFeedback
 import com.attire.wardrobe.core.model.RotationPreferenceMode
 import com.attire.wardrobe.core.model.StyleProfile
 import com.attire.wardrobe.core.model.TimeSegment
+import com.attire.wardrobe.core.model.WidgetPrivacyMode
 import com.attire.wardrobe.core.preferences.AppearancePreferences
 import com.attire.wardrobe.core.preferences.AppearancePreferencesRepository
 import com.attire.wardrobe.core.preferences.ThemeMode
@@ -102,6 +105,69 @@ class SettingsViewModel(
     fun resetLearnedPreferences() {
         viewModelScope.launch {
             feedbackRepository?.resetLearnedPreferences()
+        }
+    }
+
+    fun setAutoPrep(enabled: Boolean, hour: Int, minute: Int) {
+        viewModelScope.launch {
+            preferencesRepository.setAutoPrepSettings(enabled, hour, minute)
+        }
+    }
+
+    fun setMorningReminder(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setNotificationSettings(morningEnabled = enabled)
+        }
+    }
+
+    fun setEveningReminder(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setNotificationSettings(eveningEnabled = enabled)
+        }
+    }
+
+    fun setWearConfirmReminder(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setNotificationSettings(wearConfirmEnabled = enabled)
+        }
+    }
+
+    fun setLaundryReminder(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setNotificationSettings(laundryEnabled = enabled)
+        }
+    }
+
+    fun setBackupFailureNotification(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setNotificationSettings(backupFailureEnabled = enabled)
+        }
+    }
+
+    fun setNotificationPrivacy(mode: NotificationPrivacyMode) {
+        viewModelScope.launch {
+            preferencesRepository.setNotificationSettings(privacyMode = mode)
+        }
+    }
+
+    fun toggleReminderWeekday(dayNumber: Int) {
+        val current = preferences.value.reminderWeekdaysCsv
+            .split(',').mapNotNull { it.trim().toIntOrNull() }.toMutableSet()
+        if (dayNumber in current) current.remove(dayNumber) else current.add(dayNumber)
+        viewModelScope.launch {
+            preferencesRepository.setNotificationSettings(weekdaysCsv = current.sorted().joinToString(","))
+        }
+    }
+
+    fun setBackgroundWeatherInterval(interval: BackgroundWeatherInterval) {
+        viewModelScope.launch {
+            preferencesRepository.setBackgroundWeatherInterval(interval)
+        }
+    }
+
+    fun setWidgetPrivacyMode(mode: WidgetPrivacyMode) {
+        viewModelScope.launch {
+            preferencesRepository.setWidgetPrivacyMode(mode)
         }
     }
 

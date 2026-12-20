@@ -22,8 +22,8 @@ android {
         applicationId = "com.attire.wardrobe"
         minSdk = 29
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.4.0-phase3"
+        versionCode = 6
+        versionName = "0.5.0-phase4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -91,6 +91,8 @@ dependencies {
     ksp(libs.androidx.room.compiler)
 
     implementation(libs.androidx.datastore.preferences)
+    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.documentfile)
     implementation(libs.kotlinx.serialization.json)
 
     testImplementation(libs.junit)
@@ -100,6 +102,7 @@ dependencies {
     androidTestImplementation(libs.androidx.test.ext.junit)
     androidTestImplementation(libs.androidx.test.core)
     androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.work.testing)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
 

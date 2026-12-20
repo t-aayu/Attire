@@ -21,9 +21,9 @@ Open Attire, see one suitable outfit, optionally swap an item, and confirm what 
 - Zero location permissions or broad storage permissions; `INTERNET` and `ACCESS_NETWORK_STATE` are used exclusively for optional user-configured WeatherAPI.com requests.
 - All core wardrobe and outfit recommendation intelligence runs deterministically on-device.
 
-## Open Decisions Requiring Owner Approval
+## Approved Architecture Decisions (Updated through Phase 4)
 
-1. **App identity:** `Attire` / `com.attire.wardrobe` (provisional).
+1. **App identity:** `Attire` / `com.attire.wardrobe` (approved).
 2. **Rulebook:** Versioned companion rule pack v1.0 with conservative defaults.
-3. **Network:** Optional weather-only fetch in Phase 4; manual override always available.
-4. **Data protection:** App sandbox + encrypted `.attirebackup`; optional biometric lock / DB encryption to be decided separately.
+3. **Network:** Optional WeatherAPI.com HTTPS retrieval only (Phase 2.1 + Phase 4 scheduled refresh); manual override always available.
+4. **Data protection:** App-private storage + Android Keystore credentials + portable AES-256-GCM `.attirebackup` archives (no SQLCipher).

@@ -159,4 +159,15 @@ class AttireShellTest {
         composeRule.onNodeWithText("Laundry").performClick()
         composeRule.onNodeWithText("Laundry & Dry Cleaning").assertIsDisplayed()
     }
+
+    @Test
+    fun navigateToAutomationAndBackupSettings() {
+        composeRule.onNodeWithContentDescription("Settings").performClick()
+        composeRule.onNodeWithText("Automation, Reminders & Widgets").performScrollTo().performClick()
+        composeRule.onNodeWithText("Daily Outfit Preparation").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Back").performClick()
+
+        composeRule.onNodeWithText("Backup & Restore").performScrollTo().performClick()
+        composeRule.onNodeWithText("Create Backup (.attirebackup)").assertIsDisplayed()
+    }
 }

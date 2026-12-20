@@ -40,4 +40,7 @@ interface WeatherDao {
 
     @Query("DELETE FROM weather_cache WHERE locationId = :locationId")
     suspend fun deleteCacheForLocation(locationId: String)
+
+    @Query("DELETE FROM weather_cache")
+    suspend fun clearAllCache()
 }
