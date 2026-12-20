@@ -6,24 +6,28 @@ It is designed first for an IAS Officer Trainee at LBSNAA—where daily formal o
 
 ## Current Status
 
-- **Version:** `0.1.0-phase0`
-- **Phase:** Phase 0 — Product and Engineering Foundation
+- **Version:** `0.2.0-phase1`
+- **Phase:** Phase 1 — Digital Wardrobe, Colour Detection & Visual Identity
 - **Authoritative Specs:**
   - `Attire_Product_Design_and_Technical_Specification.docx` (v1.1)
   - `Attire_Fashion_Intelligence_and_Compatibility_Rulebook.docx` (v1.0)
+  - `Midnight Teal Lapel and Tie.png` (brand & launcher icon reference)
 
-## What Is Implemented in Phase 0
+## Implemented Capabilities
 
-- Native Android Gradle project (Kotlin, Jetpack Compose, Material 3, Min SDK 29, Compile/Target SDK 36, JDK 21).
-- Core domain models (`core.model`) and pure Kotlin contracts (`domain.*`) for wardrobe, colour detection, outfit recommendation, weather, and preference learning.
-- Foundational Room database (`AttireDatabase` v1 with `GarmentEntity`) and DataStore appearance preferences (`ThemeMode` including System/Light/Dark/AMOLED, Dynamic Colour, Default Style Profile).
-- Compose application shell with 4 primary tabs (`Today`, `Wardrobe`, `Planner`, `History`) and `Settings`.
-- Automated unit tests and instrumentation test compilation.
+- **Phase 0:** Project foundation, pure Kotlin domain models & contracts, DataStore appearance preferences, Compose navigation shell (`Today`, `Wardrobe`, `Planner`, `History`, `Settings`).
+- **Phase 1:**
+  - Adaptive launcher icon (vector foreground/background/monochrome + legacy mipmaps) and Midnight Teal / Frosted Mint / Ivory / Champagne Gold brand theme.
+  - Digital wardrobe with 2-column adaptive photo grid & persisted compact list view, search, multi-criteria filtering, sorting, and multi-select bulk actions.
+  - Unified Add/Edit Garment editor with Quick Capture, Photo Picker & Camera capture (`FileProvider`, zero broad storage/camera permissions), up to 5 app-private photos per garment, and unsaved-changes handling.
+  - On-device colour detection (`ColorAnalyzer` + `AndroidColorDetector`) with 20 broad palette colours + `Other` / `Unknown`, secondary colour suggestions, provisional confidence, and zoomable tap-to-sample.
+  - Matching suits and coordinated garment sets with standalone-wear policy (`LINKED_ONLY` vs `ALLOW_SEPARATE_USE`).
+  - Room database v2 with explicit `MIGRATION_1_2` and schema export.
 
 ## Build & Verify
 
 ```powershell
-.\gradlew.bat assembleDebug testDebugUnitTest lintDebug
+.\gradlew.bat assembleDebug testDebugUnitTest lintDebug connectedDebugAndroidTest --no-daemon
 ```
 
-See [docs/PHASE_TRACKER.md](docs/PHASE_TRACKER.md) and [PHASE_0_TEST_REPORT.md](PHASE_0_TEST_REPORT.md) for details.
+See [docs/PHASE_TRACKER.md](docs/PHASE_TRACKER.md), [PHASE_1_TEST_REPORT.md](PHASE_1_TEST_REPORT.md), and [PHASE_1_DEVICE_TEST_CHECKLIST.md](PHASE_1_DEVICE_TEST_CHECKLIST.md).

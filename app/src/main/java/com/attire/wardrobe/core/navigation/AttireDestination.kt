@@ -20,4 +20,11 @@ enum class PrimaryDestination(
 
 object AttireRoutes {
     const val SETTINGS = "settings"
+    const val GARMENT_ADD = "garment/add"
+    const val GARMENT_EDIT = "garment/edit/{garmentId}"
+    const val GARMENT_DETAILS = "garment/details/{garmentId}"
+    const val GARMENT_SETS = "garment/sets"
+
+    fun garmentEdit(garmentId: String): String = "garment/edit/$garmentId"
+    fun garmentDetails(garmentId: String): String = "garment/details/$garmentId"
 }

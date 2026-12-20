@@ -22,10 +22,12 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.attire.wardrobe.core.design.AttireTheme
 import com.attire.wardrobe.core.navigation.AttireRoutes
 import com.attire.wardrobe.core.navigation.PrimaryDestination
@@ -34,7 +36,13 @@ import com.attire.wardrobe.feature.planner.PlannerScreen
 import com.attire.wardrobe.feature.settings.SettingsScreen
 import com.attire.wardrobe.feature.settings.SettingsViewModel
 import com.attire.wardrobe.feature.today.TodayScreen
+import com.attire.wardrobe.feature.wardrobe.GarmentDetailsScreen
+import com.attire.wardrobe.feature.wardrobe.GarmentEditorScreen
+import com.attire.wardrobe.feature.wardrobe.GarmentEditorViewModel
+import com.attire.wardrobe.feature.wardrobe.GarmentSetsScreen
+import com.attire.wardrobe.feature.wardrobe.GarmentSetsViewModel
 import com.attire.wardrobe.feature.wardrobe.WardrobeScreen
+import com.attire.wardrobe.feature.wardrobe.WardrobeViewModel
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -46,16 +54,13 @@ class MainActivity : ComponentActivity() {
                 factory = SettingsViewModel.Factory(container.appearancePreferencesRepository)
             )
             val preferences by settingsViewModel.preferences.collectAsStateWithLifecycle()
-            val garmentCount by container.wardrobeRepository
-                .observeActiveGarmentCount()
-                .collectAsStateWithLifecycle(initialValue = 0)
 
             AttireTheme(
                 themeMode = preferences.themeMode,
                 useDynamicColor = preferences.useDynamicColor
             ) {
                 AttireShell(
-                    garmentCount = garmentCount,
+                    container = container,
                     settingsViewModel = settingsViewModel
                 )
             }
@@ -66,49 +71,66 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AttireShell(
-    garmentCount: Int,
+    container: AppContainer,
     settingsViewModel: SettingsViewModel
 ) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route
+    val isPrimaryRoute = PrimaryDestination.entries.any { it.route == currentRoute }
     val isSettingsRoute = currentRoute == AttireRoutes.SETTINGS
     val currentPrimary = PrimaryDestination.entries.firstOrNull { it.route == currentRoute }
         ?: PrimaryDestination.TODAY
+
     val preferences by settingsViewModel.preferences.collectAsStateWithLifecycle()
+    val activeGarments by container.wardrobeRepository
+        .observeActiveGarments()
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+
+    val wardrobeViewModel: WardrobeViewModel = viewModel(
+        factory = WardrobeViewModel.Factory(
+            wardrobeRepository = container.wardrobeRepository,
+            garmentSetRepository = container.garmentSetRepository,
+            preferencesRepository = container.appearancePreferencesRepository,
+            photoStorageManager = container.photoStorageManager
+        )
+    )
+    val wardrobeUiState by wardrobeViewModel.uiState.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = if (isSettingsRoute) "Settings" else currentPrimary.label
-                    )
-                },
-                navigationIcon = {
-                    if (isSettingsRoute) {
-                        IconButton(onClick = { navController.popBackStack() }) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                                contentDescription = "Back"
-                            )
+            if (isPrimaryRoute || isSettingsRoute) {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = if (isSettingsRoute) "Settings" else currentPrimary.label
+                        )
+                    },
+                    navigationIcon = {
+                        if (isSettingsRoute) {
+                            IconButton(onClick = { navController.popBackStack() }) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                                    contentDescription = "Back"
+                                )
+                            }
+                        }
+                    },
+                    actions = {
+                        if (!isSettingsRoute) {
+                            IconButton(onClick = { navController.navigate(AttireRoutes.SETTINGS) }) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Settings,
+                                    contentDescription = "Settings"
+                                )
+                            }
                         }
                     }
-                },
-                actions = {
-                    if (!isSettingsRoute) {
-                        IconButton(onClick = { navController.navigate(AttireRoutes.SETTINGS) }) {
-                            Icon(
-                                imageVector = Icons.Outlined.Settings,
-                                contentDescription = "Settings"
-                            )
-                        }
-                    }
-                }
-            )
+                )
+            }
         },
         bottomBar = {
-            if (!isSettingsRoute) {
+            if (isPrimaryRoute) {
                 NavigationBar {
                     PrimaryDestination.entries.forEach { destination ->
                         NavigationBarItem(
@@ -141,23 +163,157 @@ fun AttireShell(
             modifier = Modifier.padding(innerPadding)
         ) {
             composable(PrimaryDestination.TODAY.route) {
-                TodayScreen()
+                TodayScreen(
+                    activeGarments = activeGarments,
+                    onAddGarment = { navController.navigate(AttireRoutes.GARMENT_ADD) },
+                    onOpenWardrobe = {
+                        navController.navigate(PrimaryDestination.WARDROBE.route) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    }
+                )
             }
+
             composable(PrimaryDestination.WARDROBE.route) {
-                WardrobeScreen(garmentCount = garmentCount)
+                WardrobeScreen(
+                    uiState = wardrobeUiState,
+                    photoStorageManager = container.photoStorageManager,
+                    onSearchQueryChange = wardrobeViewModel::setSearchQuery,
+                    onCategoryFilterChange = wardrobeViewModel::setCategoryFilter,
+                    onUpdateFilter = wardrobeViewModel::updateFilter,
+                    onClearFilters = wardrobeViewModel::clearFilters,
+                    onToggleViewMode = wardrobeViewModel::toggleViewMode,
+                    onToggleSelection = wardrobeViewModel::toggleSelection,
+                    onClearSelection = wardrobeViewModel::clearSelection,
+                    onAddGarment = { navController.navigate(AttireRoutes.GARMENT_ADD) },
+                    onOpenGarment = { id -> navController.navigate(AttireRoutes.garmentDetails(id)) },
+                    onEditGarment = { id -> navController.navigate(AttireRoutes.garmentEdit(id)) },
+                    onDuplicateGarment = wardrobeViewModel::duplicateGarment,
+                    onToggleFavourite = wardrobeViewModel::toggleFavourite,
+                    onUpdateAvailability = wardrobeViewModel::updateAvailability,
+                    onArchiveGarments = wardrobeViewModel::archiveGarments,
+                    onRestoreGarment = wardrobeViewModel::restoreGarment,
+                    onDeleteGarments = wardrobeViewModel::deleteGarmentsPermanently,
+                    onOpenSets = { navController.navigate(AttireRoutes.GARMENT_SETS) }
+                )
             }
+
             composable(PrimaryDestination.PLANNER.route) {
                 PlannerScreen()
             }
+
             composable(PrimaryDestination.HISTORY.route) {
                 HistoryScreen()
             }
+
             composable(AttireRoutes.SETTINGS) {
                 SettingsScreen(
                     preferences = preferences,
                     onSelectThemeMode = settingsViewModel::setThemeMode,
                     onToggleDynamicColor = settingsViewModel::setUseDynamicColor,
                     onSelectStyleProfile = settingsViewModel::setDefaultStyleProfile
+                )
+            }
+
+            composable(AttireRoutes.GARMENT_ADD) {
+                val editorVm: GarmentEditorViewModel = viewModel(
+                    factory = GarmentEditorViewModel.Factory(
+                        garmentId = null,
+                        wardrobeRepository = container.wardrobeRepository,
+                        garmentSetRepository = container.garmentSetRepository,
+                        photoStorageManager = container.photoStorageManager,
+                        colorDetector = container.colorDetector
+                    )
+                )
+                val editorState by editorVm.uiState.collectAsStateWithLifecycle()
+                GarmentEditorScreen(
+                    uiState = editorState,
+                    photoStorageManager = container.photoStorageManager,
+                    viewModel = editorVm,
+                    onNavigateBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(
+                route = AttireRoutes.GARMENT_EDIT,
+                arguments = listOf(navArgument("garmentId") { type = NavType.StringType })
+            ) { backStackEntry ->
+                val garmentId = backStackEntry.arguments?.getString("garmentId")
+                val editorVm: GarmentEditorViewModel = viewModel(
+                    key = "edit_$garmentId",
+                    factory = GarmentEditorViewModel.Factory(
+                        garmentId = garmentId,
+                        wardrobeRepository = container.wardrobeRepository,
+                        garmentSetRepository = container.garmentSetRepository,
+                        photoStorageManager = container.photoStorageManager,
+                        colorDetector = container.colorDetector
+                    )
+                )
+                val editorState by editorVm.uiState.collectAsStateWithLifecycle()
+                GarmentEditorScreen(
+                    uiState = editorState,
+                    photoStorageManager = container.photoStorageManager,
+                    viewModel = editorVm,
+                    onNavigateBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(
+                route = AttireRoutes.GARMENT_DETAILS,
+                arguments = listOf(navArgument("garmentId") { type = NavType.StringType })
+            ) { backStackEntry ->
+                val garmentId = backStackEntry.arguments?.getString("garmentId").orEmpty()
+                val detailItem by container.wardrobeRepository
+                    .observeGarmentWithPhotos(garmentId)
+                    .collectAsStateWithLifecycle(initialValue = null)
+                val sets by container.garmentSetRepository
+                    .observeAllSets()
+                    .collectAsStateWithLifecycle(initialValue = emptyList())
+                val associatedSet = detailItem?.garment?.setId?.let { sid ->
+                    sets.firstOrNull { it.id == sid }
+                }
+
+                GarmentDetailsScreen(
+                    garmentWithPhotos = detailItem,
+                    associatedSet = associatedSet,
+                    photoStorageManager = container.photoStorageManager,
+                    onNavigateBack = { navController.popBackStack() },
+                    onEdit = { navController.navigate(AttireRoutes.garmentEdit(garmentId)) },
+                    onDuplicate = { wardrobeViewModel.duplicateGarment(garmentId) },
+                    onToggleFavourite = { current -> wardrobeViewModel.toggleFavourite(garmentId, current) },
+                    onChangeAvailability = { status ->
+                        wardrobeViewModel.updateAvailability(listOf(garmentId), status)
+                    },
+                    onArchive = {
+                        wardrobeViewModel.archiveGarments(listOf(garmentId))
+                        navController.popBackStack()
+                    },
+                    onRestore = { wardrobeViewModel.restoreGarment(garmentId) },
+                    onDeletePermanently = {
+                        wardrobeViewModel.deleteGarmentsPermanently(listOf(garmentId))
+                        navController.popBackStack()
+                    },
+                    onOpenSets = { navController.navigate(AttireRoutes.GARMENT_SETS) }
+                )
+            }
+
+            composable(AttireRoutes.GARMENT_SETS) {
+                val setsVm: GarmentSetsViewModel = viewModel(
+                    factory = GarmentSetsViewModel.Factory(
+                        garmentSetRepository = container.garmentSetRepository,
+                        wardrobeRepository = container.wardrobeRepository
+                    )
+                )
+                val setsState by setsVm.uiState.collectAsStateWithLifecycle()
+                GarmentSetsScreen(
+                    uiState = setsState,
+                    onNavigateBack = { navController.popBackStack() },
+                    onSaveSet = setsVm::saveSet,
+                    onDissolveSet = setsVm::dissolveSet
                 )
             }
         }

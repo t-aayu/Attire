@@ -1,29 +1,39 @@
 # Data Model
 
-## Implemented in Phase 0
+## Implemented in Phase 1 (Room Schema v2)
 
-### Domain Models (`core/model`)
+### Tables (`AttireDatabase` v2, `exportSchema = true`)
 
-- `Garment`, `GarmentCategory`, `GarmentColor` (20 palette colours + `OTHER` + `UNKNOWN`), `ColorSpec`, `ColorSource`, `GarmentPattern`, `GarmentWarmth`, `GarmentAvailability`, `FormalityLevel`
-- `GarmentPhoto`, `GarmentSet`, `GarmentSetMember`, `SetType`, `SetStandalonePolicy`
-- `Outfit`, `OutfitItem`, `OutfitSlotRole`, `OutfitSource`
-- `DressCodeTemplate`, `DressCodeSlot`, `SlotRequirement`
-- `OutfitContext`, `TimeSegment`, `ExposureLevel`, `WeatherContext`, `WeatherSource`
-- `WearRecord`, `WearItemSnapshot`, `OutfitFeedback`, `FeedbackType`, `FeedbackReason`
-- `StyleProfile`, `ScoringWeights`
+- **`garments`** (`GarmentEntity`):
+  - Core fields: `id` (UUID), `categoryCode`, `subtype`, `displayName`, `availabilityCode`, `isFavourite`, `patternCode`, `warmthCode`, `setId`, `createdAtEpochMs`, `updatedAtEpochMs`, `archivedAtEpochMs`.
+  - Colour fields: `primaryColorCode`, `primaryColorSourceCode`, `primaryColorConfirmed`, `primaryColorSampledRgb`, `primaryColorDetectionVersion`, `secondaryColorCode`, `secondaryColorSourceCode`, `secondaryColorConfirmed`, `secondaryColorSampledRgb`.
+  - Optional & status fields (added in `MIGRATION_1_2`): `formalityTagsCsv`, `brand`, `fabricOrTexture`, `seasonTagsCsv`, `fit`, `isWaterproof`, `availabilityUpdatedAtEpochMs`.
+  - Indices: `availabilityCode`, `categoryCode`, `primaryColorCode`, `archivedAtEpochMs`, `setId`.
+- **`garment_photos`** (`GarmentPhotoEntity`):
+  - `id` (UUID), `garmentId` (FK -> `garments.id` `ON DELETE CASCADE`), `relativePath`, `thumbnailRelativePath`, `mimeType`, `widthPx`, `heightPx`, `sha256`, `isPrimary`, `createdAtEpochMs`.
+  - Indices: `garmentId`, `(garmentId, isPrimary)`.
+- **`garment_sets`** (`GarmentSetEntity`):
+  - `id` (UUID), `label`, `typeCode`, `standalonePolicyCode`, `createdAtEpochMs`, `updatedAtEpochMs`.
+- **`garment_set_members`** (`GarmentSetMemberEntity`):
+  - Composite PK `(setId, garmentId)`, FKs to `garment_sets` and `garments` (`ON DELETE CASCADE`), `roleCode`, `isRequired`.
 
-### Persistence (`core/database` & `core/preferences`)
+### Photograph Ownership & Storage
 
-- `AttireDatabase` (Room v1, `exportSchema = true`):
-  - `garments` table (`GarmentEntity`) with indices on `availabilityCode` and `categoryCode`.
-- `AppearancePreferencesRepository` (Jetpack DataStore):
-  - `theme_mode` (`SYSTEM`, `LIGHT`, `DARK`, `AMOLED`)
-  - `use_dynamic_color` (`Boolean`)
-  - `default_style_profile` (`CONSERVATIVE_FORMAL`, `CLASSIC_FORMAL`, `RELAXED`)
+- Managed photos are stored in app-private `files/photos/<garmentId>/<photoId>.jpg` (long edge capped at `1600 px`) and thumbnails in `files/thumbs/<garmentId>/<photoId>.jpg` (`320 px`).
+- EXIF orientation is applied during import and nonessential EXIF metadata (such as location) is stripped by re-encoding.
+- **Duplicate:** Copies photos to independent files for the new garment.
+- **Archive:** Preserves all metadata, photos, and set relationships.
+- **Permanent Delete:** Removes DB records and deletes exclusively owned photo directories.
 
-## Planned Future Tables (Phases 1–4)
+### Preferences (`AppearancePreferencesRepository`)
 
-- `garment_photos`, `garment_sets`, `garment_set_members`, `availability_events` (Phase 1)
+- `theme_mode` (`SYSTEM`, `LIGHT`, `DARK`, `AMOLED`)
+- `use_dynamic_color` (`Boolean`)
+- `default_style_profile` (`CONSERVATIVE_FORMAL`, `CLASSIC_FORMAL`, `RELAXED`)
+- `wardrobe_view_mode` (`GRID`, `LIST`)
+
+## Planned Future Tables (Phases 2–4)
+
 - `dress_templates`, `dress_template_slots`, `outfits`, `outfit_items` (Phase 2)
 - `wear_records`, `wear_items`, `outfit_feedback`, `planned_outfits` (Phase 3)
 - `weather_snapshots`, `backup_history`, `tombstones` (Phase 4)

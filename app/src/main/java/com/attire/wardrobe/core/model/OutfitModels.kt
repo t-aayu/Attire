@@ -19,7 +19,12 @@ enum class OutfitSlotRole(val code: String, val displayName: String) {
     TRADITIONAL_TOP("TRADITIONAL_TOP", "Traditional Top"),
     TRADITIONAL_BOTTOM("TRADITIONAL_BOTTOM", "Traditional Bottom"),
     TRADITIONAL_JACKET("TRADITIONAL_JACKET", "Traditional Jacket"),
-    OTHER("OTHER", "Other")
+    OTHER("OTHER", "Other");
+
+    companion object {
+        fun fromCode(code: String?): OutfitSlotRole =
+            entries.firstOrNull { it.code == code } ?: OTHER
+    }
 }
 
 enum class OutfitSource(val code: String) {

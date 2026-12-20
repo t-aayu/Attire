@@ -23,10 +23,21 @@ enum class ThemeMode(val code: String, val displayName: String) {
     }
 }
 
+enum class WardrobeViewMode(val code: String) {
+    GRID("GRID"),
+    LIST("LIST");
+
+    companion object {
+        fun fromCode(code: String?): WardrobeViewMode =
+            entries.firstOrNull { it.code == code } ?: GRID
+    }
+}
+
 data class AppearancePreferences(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val useDynamicColor: Boolean = true,
-    val defaultStyleProfile: StyleProfile = StyleProfile.DEFAULT
+    val defaultStyleProfile: StyleProfile = StyleProfile.DEFAULT,
+    val wardrobeViewMode: WardrobeViewMode = WardrobeViewMode.GRID
 )
 
 private val Context.appearanceDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -42,13 +53,15 @@ class AppearancePreferencesRepository(
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val USE_DYNAMIC_COLOR = booleanPreferencesKey("use_dynamic_color")
         val STYLE_PROFILE = stringPreferencesKey("default_style_profile")
+        val WARDROBE_VIEW_MODE = stringPreferencesKey("wardrobe_view_mode")
     }
 
     val preferencesFlow: Flow<AppearancePreferences> = dataStore.data.map { prefs ->
         AppearancePreferences(
             themeMode = ThemeMode.fromCode(prefs[Keys.THEME_MODE]),
             useDynamicColor = prefs[Keys.USE_DYNAMIC_COLOR] ?: true,
-            defaultStyleProfile = StyleProfile.fromCode(prefs[Keys.STYLE_PROFILE])
+            defaultStyleProfile = StyleProfile.fromCode(prefs[Keys.STYLE_PROFILE]),
+            wardrobeViewMode = WardrobeViewMode.fromCode(prefs[Keys.WARDROBE_VIEW_MODE])
         )
     }
 
@@ -67,6 +80,12 @@ class AppearancePreferencesRepository(
     suspend fun setDefaultStyleProfile(profile: StyleProfile) {
         dataStore.edit { prefs ->
             prefs[Keys.STYLE_PROFILE] = profile.code
+        }
+    }
+
+    suspend fun setWardrobeViewMode(mode: WardrobeViewMode) {
+        dataStore.edit { prefs ->
+            prefs[Keys.WARDROBE_VIEW_MODE] = mode.code
         }
     }
 }

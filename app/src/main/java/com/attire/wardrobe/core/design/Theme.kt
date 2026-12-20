@@ -16,58 +16,77 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.attire.wardrobe.core.preferences.ThemeMode
 
-private val DeepTealPrimary = Color(0xFF1E5B5E)
-private val DeepTealOnPrimary = Color(0xFFFFFFFF)
-private val DeepTealContainer = Color(0xFFCFE8E9)
-private val DeepTealOnContainer = Color(0xFF0A2E30)
-
-private val SlateSecondary = Color(0xFF4A5C60)
-private val SlateOnSecondary = Color(0xFFFFFFFF)
-private val SlateSecondaryContainer = Color(0xFFD9E4E7)
-private val SlateOnSecondaryContainer = Color(0xFF182427)
+/**
+ * Approved brand palette anchors from Midnight Teal Lapel and Tie.png.
+ */
+object AttireBrandColors {
+    val MidnightTeal = Color(0xFF0D4248)
+    val FrostedMint = Color(0xFFB9DCD1)
+    val Ivory = Color(0xFFE6F3EB)
+    val ChampagneGold = Color(0xFFDCC18A)
+    val ChampagneGoldDark = Color(0xFF9C7B38)
+}
 
 private val LightColorScheme = lightColorScheme(
-    primary = DeepTealPrimary,
-    onPrimary = DeepTealOnPrimary,
-    primaryContainer = DeepTealContainer,
-    onPrimaryContainer = DeepTealOnContainer,
-    secondary = SlateSecondary,
-    onSecondary = SlateOnSecondary,
-    secondaryContainer = SlateSecondaryContainer,
-    onSecondaryContainer = SlateOnSecondaryContainer,
-    background = Color(0xFFF7F9F9),
-    onBackground = Color(0xFF181C1D),
-    surface = Color(0xFFF7F9F9),
-    onSurface = Color(0xFF181C1D),
-    surfaceVariant = Color(0xFFE3E9EA),
-    onSurfaceVariant = Color(0xFF41484A)
+    primary = AttireBrandColors.MidnightTeal,
+    onPrimary = Color.White,
+    primaryContainer = AttireBrandColors.FrostedMint,
+    onPrimaryContainer = Color(0xFF07262A),
+    secondary = Color(0xFF3E5E61),
+    onSecondary = Color.White,
+    secondaryContainer = AttireBrandColors.Ivory,
+    onSecondaryContainer = Color(0xFF132A2D),
+    tertiary = AttireBrandColors.ChampagneGoldDark,
+    onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFF6E8C8),
+    onTertiaryContainer = Color(0xFF2D2106),
+    background = Color(0xFFF6FAF8),
+    onBackground = Color(0xFF151D1E),
+    surface = Color(0xFFF6FAF8),
+    onSurface = Color(0xFF151D1E),
+    surfaceContainerLowest = Color.White,
+    surfaceContainerLow = Color(0xFFF0F6F3),
+    surfaceContainer = Color(0xFFEAF1EE),
+    surfaceContainerHigh = Color(0xFFE2EBE7),
+    surfaceVariant = Color(0xFFDCE6E2),
+    onSurfaceVariant = Color(0xFF3F4B4C),
+    outline = Color(0xFF6F7D7E)
 )
 
 private val DarkColorScheme = darkColorScheme(
-    primary = Color(0xFF88CFD2),
-    onPrimary = Color(0xFF003739),
-    primaryContainer = Color(0xFF0B4E51),
-    onPrimaryContainer = Color(0xFFCFE8E9),
-    secondary = Color(0xFFB3C7CC),
-    onSecondary = Color(0xFF1E2F33),
-    secondaryContainer = Color(0xFF34464A),
-    onSecondaryContainer = Color(0xFFD9E4E7),
-    background = Color(0xFF111415),
-    onBackground = Color(0xFFE1E6E7),
-    surface = Color(0xFF111415),
-    onSurface = Color(0xFFE1E6E7),
-    surfaceVariant = Color(0xFF282F31),
-    onSurfaceVariant = Color(0xFFBFC8CA)
+    primary = AttireBrandColors.FrostedMint,
+    onPrimary = Color(0xFF052B30),
+    primaryContainer = AttireBrandColors.MidnightTeal,
+    onPrimaryContainer = AttireBrandColors.Ivory,
+    secondary = Color(0xFFA7C8C2),
+    onSecondary = Color(0xFF142D2F),
+    secondaryContainer = Color(0xFF244346),
+    onSecondaryContainer = AttireBrandColors.Ivory,
+    tertiary = AttireBrandColors.ChampagneGold,
+    onTertiary = Color(0xFF2E2207),
+    tertiaryContainer = Color(0xFF4D3B14),
+    onTertiaryContainer = Color(0xFFF9EBD0),
+    background = Color(0xFF0E1415),
+    onBackground = Color(0xFFE2EAE8),
+    surface = Color(0xFF0E1415),
+    onSurface = Color(0xFFE2EAE8),
+    surfaceContainerLowest = Color(0xFF090E0F),
+    surfaceContainerLow = Color(0xFF141C1D),
+    surfaceContainer = Color(0xFF192223),
+    surfaceContainerHigh = Color(0xFF212B2D),
+    surfaceVariant = Color(0xFF2A3537),
+    onSurfaceVariant = Color(0xFFBBC7C5),
+    outline = Color(0xFF83918F)
 )
 
 private val AmoledColorScheme = DarkColorScheme.copy(
     background = Color.Black,
     surface = Color.Black,
     surfaceContainerLowest = Color.Black,
-    surfaceContainerLow = Color(0xFF0A0C0D),
-    surfaceContainer = Color(0xFF101415),
-    surfaceContainerHigh = Color(0xFF171C1E),
-    surfaceContainerHighest = Color(0xFF1F2527)
+    surfaceContainerLow = Color(0xFF090D0E),
+    surfaceContainer = Color(0xFF101617),
+    surfaceContainerHigh = Color(0xFF171F20),
+    surfaceContainerHighest = Color(0xFF1F282A)
 )
 
 private val AttireTypography = Typography(
@@ -119,8 +138,8 @@ fun AttireTheme(
                     background = Color.Black,
                     surface = Color.Black,
                     surfaceContainerLowest = Color.Black,
-                    surfaceContainerLow = Color(0xFF0A0C0D),
-                    surfaceContainer = Color(0xFF101415)
+                    surfaceContainerLow = Color(0xFF090D0E),
+                    surfaceContainer = Color(0xFF101617)
                 )
             } else {
                 dynamic

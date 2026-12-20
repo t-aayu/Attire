@@ -5,14 +5,17 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
- * Foundational Room entity for garments (Phase 0 schema v1).
+ * Room entity for garments (Schema v2).
  * Uses stable string codes rather than enum ordinals.
  */
 @Entity(
     tableName = "garments",
     indices = [
         Index(value = ["availabilityCode"]),
-        Index(value = ["categoryCode"])
+        Index(value = ["categoryCode"]),
+        Index(value = ["primaryColorCode"]),
+        Index(value = ["archivedAtEpochMs"]),
+        Index(value = ["setId"])
     ]
 )
 data class GarmentEntity(
@@ -26,11 +29,23 @@ data class GarmentEntity(
     val primaryColorCode: String,
     val primaryColorSourceCode: String,
     val primaryColorConfirmed: Boolean,
-    val secondaryColorCode: String?,
+    val primaryColorSampledRgb: Int? = null,
+    val primaryColorDetectionVersion: String? = null,
+    val secondaryColorCode: String? = null,
+    val secondaryColorSourceCode: String? = null,
+    val secondaryColorConfirmed: Boolean = false,
+    val secondaryColorSampledRgb: Int? = null,
     val patternCode: String,
     val warmthCode: String,
+    val formalityTagsCsv: String = "",
+    val brand: String? = null,
+    val fabricOrTexture: String? = null,
+    val seasonTagsCsv: String = "",
+    val fit: String? = null,
+    val isWaterproof: Boolean? = null,
     val notes: String?,
     val setId: String?,
+    val availabilityUpdatedAtEpochMs: Long? = null,
     val createdAtEpochMs: Long,
     val updatedAtEpochMs: Long,
     val archivedAtEpochMs: Long?

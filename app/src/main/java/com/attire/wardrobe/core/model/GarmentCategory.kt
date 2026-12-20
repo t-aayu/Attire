@@ -31,5 +31,17 @@ enum class GarmentCategory(
     companion object {
         fun fromCode(code: String?): GarmentCategory =
             entries.firstOrNull { it.code == code } ?: OTHER
+
+        fun suggestedSubtypes(category: GarmentCategory): List<String> = when (category) {
+            SHIRT -> listOf("Formal shirt", "Casual shirt", "Polo shirt", "T-shirt")
+            TROUSERS -> listOf("Formal trousers", "Chinos", "Jeans", "Other")
+            BLAZER -> listOf("Single-breasted", "Double-breasted", "Sport coat")
+            SUIT -> listOf("Two-piece suit", "Three-piece suit", "Suit jacket", "Suit trousers")
+            TIE -> listOf("Silk tie", "Knit tie", "Bow tie")
+            SWEATER -> listOf("Crewneck", "V-neck", "Cardigan", "Sleeveless")
+            SHOES -> listOf("Oxford", "Derby", "Loafer", "Brogue", "Sneakers", "Other")
+            TRADITIONAL_WEAR -> listOf("Kurta", "Nehru jacket", "Bandhgala", "Pyjama / churidar")
+            else -> emptyList()
+        }
     }
 }

@@ -97,5 +97,6 @@ data class ColorSpec(
     val color: GarmentColor = GarmentColor.UNKNOWN,
     val sampledRgb: RgbColor? = null,
     val source: ColorSource = ColorSource.UNKNOWN,
-    val isConfirmed: Boolean = false
+    val isConfirmed: Boolean = false,
+    val detectionVersion: String? = null
 )
