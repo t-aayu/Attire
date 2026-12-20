@@ -1,78 +1,384 @@
 package com.attire.wardrobe.feature.today
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Checkroom
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Style
+import androidx.compose.material.icons.outlined.SwapHoriz
+import androidx.compose.material.icons.outlined.ThumbDown
+import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.outlined.Today
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material.icons.outlined.WbSunny
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.attire.wardrobe.core.design.AttireBrandColors
 import com.attire.wardrobe.core.design.EmptyStateCard
+import com.attire.wardrobe.core.design.GarmentColorDot
+import com.attire.wardrobe.core.design.LocalPhotoImage
+import com.attire.wardrobe.core.design.categoryIcon
+import com.attire.wardrobe.core.model.DressCodeTemplate
+import com.attire.wardrobe.core.model.ExposureLevel
+import com.attire.wardrobe.core.model.FeedbackReason
+import com.attire.wardrobe.core.model.FeedbackType
 import com.attire.wardrobe.core.model.Garment
-import com.attire.wardrobe.core.model.GarmentCategory
+import com.attire.wardrobe.core.model.GarmentAvailability
+import com.attire.wardrobe.core.model.Outfit
+import com.attire.wardrobe.core.model.OutfitItem
+import com.attire.wardrobe.core.model.OutfitSlotRole
+import com.attire.wardrobe.core.model.StyleProfile
+import com.attire.wardrobe.core.model.TimeSegment
+import com.attire.wardrobe.core.model.WearRecord
+import com.attire.wardrobe.core.model.WeatherCacheFreshness
+import com.attire.wardrobe.core.model.WeatherLocation
+import com.attire.wardrobe.data.local.PhotoStorageManager
+import com.attire.wardrobe.data.repository.GarmentWithPhotos
+import com.attire.wardrobe.domain.compatibility.RankedOutfit
+import com.attire.wardrobe.domain.outfit.SwapOption
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun TodayScreen(
-    activeGarments: List<Garment>,
+    uiState: TodayUiState,
+    photoStorageManager: PhotoStorageManager,
+    onSelectDate: (Boolean) -> Unit,
+    onSelectSegment: (TimeSegment) -> Unit,
+    onSelectLocation: (WeatherLocation) -> Unit,
+    onRefreshWeather: () -> Unit,
+    onSelectTemplate: (DressCodeTemplate) -> Unit,
+    onSelectStyleProfile: (StyleProfile) -> Unit,
+    onSetWeather: (Double?, Boolean, Boolean, ExposureLevel) -> Unit,
+    onUseAutomaticWeather: () -> Unit,
+    onIgnoreWeather: () -> Unit,
+    onGenerateOutfit: (Boolean) -> Unit,
+    onSelectAlternative: (RankedOutfit) -> Unit,
+    onToggleLock: (String) -> Unit,
+    onClearLocksAndExclusions: () -> Unit,
+    onOpenSwap: (OutfitSlotRole) -> Unit,
+    onCloseSwap: () -> Unit,
+    onApplySwap: (OutfitSlotRole, Garment) -> Unit,
+    onUseThisOutfit: () -> Unit,
+    onOpenGarmentDetails: (String) -> Unit,
     onAddGarment: () -> Unit,
     onOpenWardrobe: () -> Unit,
+    onOpenTemplates: () -> Unit,
+    onOpenManualBuilder: () -> Unit,
+    onOpenWeatherSettings: () -> Unit,
+    onConfirmAsWorn: (Outfit, String, TimeSegment, String?, String?) -> Unit = { _, _, _, _, _ -> },
+    onUndoWearConfirmation: () -> Unit = {},
+    onApplyPostWearAvailability: (List<String>, GarmentAvailability) -> Unit = { _, _ -> },
+    onDismissPostWear: () -> Unit = {},
+    onSaveFavouriteOutfit: (String, String?) -> Unit = { _, _ -> },
+    onRecordFeedback: (FeedbackType, FeedbackReason?, String?) -> Unit = { _, _, _ -> },
+    onBlockPairing: (String, String) -> Unit = { _, _ -> },
+    onOpenHistory: () -> Unit = {},
+    onOpenFavouriteOutfits: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val totalActive = activeGarments.size
-    val availableCount = activeGarments.count { it.availability.isWearableCandidate }
-    val hasTop = activeGarments.any {
-        it.availability.isWearableCandidate &&
-            it.category in setOf(GarmentCategory.SHIRT, GarmentCategory.SUIT, GarmentCategory.TRADITIONAL_WEAR, GarmentCategory.CASUAL)
-    }
-    val hasBottom = activeGarments.any {
-        it.availability.isWearableCandidate &&
-            it.category in setOf(GarmentCategory.TROUSERS, GarmentCategory.SUIT, GarmentCategory.TRADITIONAL_WEAR)
-    }
-    val hasShoes = activeGarments.any {
-        it.availability.isWearableCandidate && it.category == GarmentCategory.SHOES
-    }
-    val hasCoreCategories = hasTop && hasBottom && hasShoes
+    var showTemplateSheet by remember { mutableStateOf(false) }
+    var showWeatherDialog by remember { mutableStateOf(false) }
+    var showWeatherDetailsSheet by remember { mutableStateOf(false) }
+    var pendingLinkedSwap by remember { mutableStateOf<Pair<OutfitSlotRole, SwapOption>?>(null) }
+    var showConfirmWearDialog by remember { mutableStateOf(false) }
+    var showSaveFavDialog by remember { mutableStateOf(false) }
+    var showDislikeDialog by remember { mutableStateOf(false) }
+    var showBlockPairDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(16.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        if (totalActive == 0) {
+        // 1. Compact Date, Dress Code & Weather Context Strip
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            FilterChip(
+                selected = !uiState.isTomorrow,
+                onClick = { onSelectDate(false) },
+                label = { Text("Today") }
+            )
+            FilterChip(
+                selected = uiState.isTomorrow,
+                onClick = { onSelectDate(true) },
+                label = { Text("Tomorrow") }
+            )
+            AssistChip(
+                onClick = { showTemplateSheet = true },
+                label = { Text(uiState.activeTemplate.name) },
+                leadingIcon = { Icon(Icons.Outlined.Style, contentDescription = null, modifier = Modifier.size(16.dp)) }
+            )
+            AssistChip(
+                onClick = { showWeatherDetailsSheet = true },
+                label = {
+                    val temp = uiState.weather?.effectiveTempC
+                    Text(if (temp != null) "${temp.toInt()}°C" else "Weather: Set")
+                },
+                leadingIcon = {
+                    Icon(
+                        weatherConditionIcon(uiState.weather?.conditionCode),
+                        contentDescription = "Weather details",
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            )
+        }
+
+        // Compact Weather Summary Card
+        ElevatedCard(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { showWeatherDetailsSheet = true },
+            colors = CardDefaults.elevatedCardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+            )
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = weatherConditionIcon(uiState.weather?.conditionCode),
+                            contentDescription = uiState.weather?.conditionText ?: "Weather",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        val locLabel = uiState.activeLocation?.name ?: "Weather not configured"
+                        val summary = when {
+                            uiState.isWeatherIgnored -> "$locLabel • Weather ignored"
+                            uiState.weather?.isKnown == true -> {
+                                val w = uiState.weather
+                                val range = if (w.minTempC != null && w.maxTempC != null) {
+                                    "${w.minTempC.toInt()}–${w.maxTempC.toInt()}°C"
+                                } else {
+                                    "${w.effectiveTempC?.toInt()}°C"
+                                }
+                                "$locLabel • $range (${uiState.segment.displayName})"
+                            }
+                            !uiState.hasApiKey -> "Automatic weather not configured"
+                            else -> "$locLabel • Tap to enter weather"
+                        }
+                        Text(
+                            text = summary,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (!uiState.hasApiKey && uiState.weather == null) {
+                        TextButton(onClick = onOpenWeatherSettings) {
+                            Text("Set up")
+                        }
+                    } else {
+                        IconButton(onClick = onRefreshWeather, enabled = !uiState.isRefreshingWeather) {
+                            Icon(Icons.Outlined.Refresh, contentDescription = "Refresh weather", modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+                if (uiState.isRefreshingWeather) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+                if (uiState.weatherChangedSinceSelection) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Forecast changed since this outfit was selected.",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        TextButton(onClick = { onGenerateOutfit(false) }) {
+                            Text("Re-evaluate")
+                        }
+                    }
+                }
+                uiState.weatherErrorMessage?.let { err ->
+                    Text(
+                        text = if (uiState.weather != null) "Using cached forecast ($err)" else err,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        if (uiState.isGenerating) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
+
+        if (uiState.activeGarmentCount == 0) {
             EmptyStateCard(
                 icon = Icons.Outlined.Today,
-                title = "Your wardrobe is ready to begin",
-                description = "Add your shirts, trousers, blazers, suits, and shoes. Automatic outfit recommendations will become available in Phase 2.",
-                footnote = "Phase 1 • Digital wardrobe & on-device colour detection"
+                title = "Your wardrobe is empty",
+                description = "Add shirts, trousers, blazers, suits, and shoes to generate your daily outfit.",
+                footnote = "100% offline • Deterministic rulebook engine"
             )
-            Spacer(modifier = Modifier.height(16.dp))
-            Button(onClick = onAddGarment) {
+            Button(onClick = onAddGarment, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Outlined.Add, contentDescription = null)
                 Spacer(Modifier.width(6.dp))
                 Text("Add garment")
             }
-        } else {
+            return@Column
+        }
+
+        // Saved outfit invalidation banner
+        if (uiState.savedInvalidationReasons.isNotEmpty()) {
             ElevatedCard(
+                colors = CardDefaults.elevatedCardColors(
+                    containerColor = MaterialTheme.colorScheme.errorContainer
+                )
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "Your previously selected outfit needs attention",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                    uiState.savedInvalidationReasons.forEach { reason ->
+                        Text(
+                            text = "• $reason",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    }
+                    TextButton(onClick = { onGenerateOutfit(false) }) {
+                        Text("Regenerate outfit")
+                    }
+                }
+            }
+        }
+
+        uiState.statusMessage?.let { msg ->
+            Surface(
+                color = MaterialTheme.colorScheme.primaryContainer,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = msg,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                )
+            }
+        }
+
+        val outfit = uiState.displayedOutfit
+        if (outfit == null && uiState.diagnostics.isEmpty()) {
+            EmptyStateCard(
+                icon = Icons.Outlined.AutoAwesome,
+                title = "Ready to recommend for ${uiState.activeTemplate.name}",
+                description = "Tap Generate Outfit to find the best coordinated combination from your ${uiState.activeGarmentCount} active garments.",
+                footnote = "Profile: ${uiState.styleProfile.displayName}"
+            )
+            Row(
                 modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Button(
+                    onClick = { onGenerateOutfit(false) },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Outlined.AutoAwesome, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Generate Outfit")
+                }
+                OutlinedButton(
+                    onClick = onOpenManualBuilder,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Outlined.Build, contentDescription = null)
+                    Spacer(Modifier.width(6.dp))
+                    Text("Build Manually")
+                }
+            }
+        } else if (outfit == null) {
+            // No valid outfit diagnostics
+            ElevatedCard(
                 colors = CardDefaults.elevatedCardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                 )
@@ -80,51 +386,830 @@ fun TodayScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = "Wardrobe status",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = "$totalActive active garments • $availableCount available",
-                        style = MaterialTheme.typography.headlineSmall
-                    )
-                    Text(
-                        text = if (hasCoreCategories) {
-                            "Core categories (tops, trousers/sets, and shoes) are present. Automatic daily outfit recommendations will be enabled in Phase 2."
-                        } else {
-                            "Add at least a shirt (or suit), trousers, and shoes to prepare your wardrobe for Phase 2 outfit recommendations."
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            Icons.Outlined.WarningAmber,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                        Text(
+                            text = "No valid outfit available",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                    }
+                    uiState.diagnostics.forEach { diag ->
+                        Text(
+                            text = "• ${diag.reason}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        AssistChip(onClick = onOpenWardrobe, label = { Text("Open Wardrobe") })
+                        AssistChip(onClick = { showTemplateSheet = true }, label = { Text("Change Dress Code") })
+                        if (uiState.lockedGarmentIds.isNotEmpty() || uiState.excludedGarmentIds.isNotEmpty()) {
+                            AssistChip(onClick = onClearLocksAndExclusions, label = { Text("Clear Locks") })
+                        }
+                        AssistChip(onClick = onOpenManualBuilder, label = { Text("Build Manually") })
+                    }
+                }
+            }
+        } else {
+            // Primary Outfit Card
+            val qualityLabel = when {
+                !outfit.outfit.isCompliantWithTemplate -> "Manual override (check dress code)"
+                uiState.lowStyleConfidence -> "Limited wardrobe options"
+                outfit.totalScore >= 75.0 -> "Recommended"
+                outfit.totalScore >= 60.0 -> "Good option"
+                else -> "Suitable with minor considerations"
+            }
+
+            ElevatedCard(
+                colors = CardDefaults.elevatedCardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                )
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Button(
-                            onClick = onAddGarment,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(Icons.Outlined.Add, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text("Add garment")
+                        Column {
+                            Text(
+                                text = qualityLabel,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = "${uiState.activeTemplate.name} • ${uiState.styleProfile.displayName}",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
-                        OutlinedButton(
-                            onClick = onOpenWardrobe,
-                            modifier = Modifier.weight(1f)
+                        if (uiState.isSavedSelection) {
+                            Surface(
+                                color = AttireBrandColors.ChampagneGold.copy(alpha = 0.22f),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.CheckCircle,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(14.dp),
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                    Text("Selected", style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalDivider()
+
+                    val orderedItems = outfit.outfit.items.sortedBy { slotDisplayOrder(it.role) }
+                    orderedItems.forEach { item ->
+                        OutfitItemRow(
+                            item = item,
+                            garmentWithPhotos = uiState.wardrobeById[item.garmentId],
+                            photoStorageManager = photoStorageManager,
+                            isLocked = item.garmentId in uiState.lockedGarmentIds,
+                            onTapGarment = { onOpenGarmentDetails(item.garmentId) },
+                            onToggleLock = { onToggleLock(item.garmentId) },
+                            onSwap = { onOpenSwap(item.role) }
+                        )
+                    }
+
+                    if (outfit.explanations.isNotEmpty()) {
+                        HorizontalDivider()
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            outfit.explanations.forEach { reason ->
+                                Text(
+                                    text = "• $reason",
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                        }
+                    }
+
+                    if (outfit.warnings.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            outfit.warnings.forEach { warning ->
+                                Text(
+                                    text = "Note: $warning",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Primary actions
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Button(
+                    onClick = onUseThisOutfit,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Outlined.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(if (uiState.isSavedSelection) "Selected" else "Use This Outfit")
+                }
+                OutlinedButton(
+                    onClick = { onGenerateOutfit(true) },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Regenerate")
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onOpenManualBuilder,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Outlined.Build, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Build Manually")
+                }
+                if (uiState.lockedGarmentIds.isNotEmpty() || uiState.excludedGarmentIds.isNotEmpty()) {
+                    OutlinedButton(
+                        onClick = onClearLocksAndExclusions,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Clear Locks")
+                    }
+                }
+            }
+
+            // Alternative outfits
+            if (uiState.alternatives.isNotEmpty()) {
+                Text(
+                    text = "Alternatives (${uiState.alternatives.size})",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(vertical = 2.dp)
+                ) {
+                    items(uiState.alternatives, key = { it.outfit.fingerprint() }) { alt ->
+                        ElevatedCard(
+                            modifier = Modifier
+                                .width(220.dp)
+                                .clickable { onSelectAlternative(alt) },
+                            colors = CardDefaults.elevatedCardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                            )
                         ) {
-                            Icon(Icons.Outlined.Checkroom, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text("Wardrobe")
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "Good alternative",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                alt.outfit.items.take(4).forEach { item ->
+                                    Text(
+                                        text = "${item.role.displayName}: ${item.displayNameSnapshot}",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
         }
     }
+
+    // Template & Profile Sheet
+    if (showTemplateSheet) {
+        ModalBottomSheet(onDismissRequest = { showTemplateSheet = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Dress Code & Style", style = MaterialTheme.typography.titleMedium)
+                    TextButton(
+                        onClick = {
+                            showTemplateSheet = false
+                            onOpenTemplates()
+                        }
+                    ) {
+                        Icon(Icons.Outlined.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Manage")
+                    }
+                }
+                Text("Style profile", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StyleProfile.entries.forEach { profile ->
+                        FilterChip(
+                            selected = uiState.styleProfile == profile,
+                            onClick = { onSelectStyleProfile(profile) },
+                            label = { Text(profile.displayName) }
+                        )
+                    }
+                }
+                HorizontalDivider()
+                uiState.templates.forEach { template ->
+                    ListItem(
+                        headlineContent = { Text(template.name) },
+                        supportingContent = template.description?.let { { Text(it) } },
+                        trailingContent = if (template.id == uiState.activeTemplate.id) {
+                            { Icon(Icons.Outlined.CheckCircle, contentDescription = "Selected", tint = MaterialTheme.colorScheme.primary) }
+                        } else {
+                            null
+                        },
+                        modifier = Modifier.clickable {
+                            showTemplateSheet = false
+                            onSelectTemplate(template)
+                        }
+                    )
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+    }
+
+    // Weather Details Sheet
+    if (showWeatherDetailsSheet) {
+        WeatherDetailsSheet(
+            uiState = uiState,
+            onDismiss = { showWeatherDetailsSheet = false },
+            onRefreshWeather = onRefreshWeather,
+            onSelectLocation = onSelectLocation,
+            onSelectSegment = onSelectSegment,
+            onOpenManualWeather = { showWeatherDialog = true },
+            onUseAutomaticWeather = onUseAutomaticWeather,
+            onIgnoreWeather = onIgnoreWeather,
+            onOpenWeatherSettings = onOpenWeatherSettings
+        )
+    }
+
+    // Manual Weather Dialog
+    if (showWeatherDialog) {
+        ManualWeatherDialog(
+            initialTempC = uiState.weather?.effectiveTempC,
+            initialRainy = uiState.weather?.isRainy ?: false,
+            initialWindy = uiState.weather?.isWindy ?: false,
+            initialExposure = uiState.exposure,
+            onDismiss = { showWeatherDialog = false },
+            onApply = { temp, rainy, windy, exposure ->
+                showWeatherDialog = false
+                onSetWeather(temp, rainy, windy, exposure)
+            }
+        )
+    }
+
+    // Swap Component Sheet
+    uiState.swapSheetRole?.let { role ->
+        ModalBottomSheet(onDismissRequest = onCloseSwap) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Swap ${role.displayName}",
+                    style = MaterialTheme.typography.titleMedium
+                )
+                if (uiState.swapOptions.isEmpty()) {
+                    Text(
+                        text = "No other eligible ${role.displayName.lowercase()} is available while keeping the rest of this outfit.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    TextButton(
+                        onClick = {
+                            onCloseSwap()
+                            onGenerateOutfit(true)
+                        }
+                    ) {
+                        Text("Regenerate full outfit instead")
+                    }
+                } else {
+                    uiState.swapOptions.forEach { option ->
+                        val g = option.garment
+                        val thumbPath = uiState.wardrobeById[g.id]?.primaryPhoto?.let {
+                            photoStorageManager.resolveFile(it.thumbnailRelativePath ?: it.relativePath).absolutePath
+                        }
+                        ListItem(
+                            headlineContent = { Text(g.displayName) },
+                            supportingContent = { Text(option.explanation) },
+                            leadingContent = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(44.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(MaterialTheme.colorScheme.surfaceContainer),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    LocalPhotoImage(
+                                        filePath = thumbPath,
+                                        contentDescription = g.displayName,
+                                        contentScale = ContentScale.Crop,
+                                        maxEdgePx = 160,
+                                        modifier = Modifier.fillMaxSize(),
+                                        fallback = {
+                                            Icon(categoryIcon(g.category), contentDescription = null)
+                                        }
+                                    )
+                                }
+                            },
+                            modifier = Modifier.clickable {
+                                if (option.requiresLinkedSetChange) {
+                                    pendingLinkedSwap = role to option
+                                } else {
+                                    onApplySwap(role, g)
+                                }
+                            }
+                        )
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+    }
+
+    pendingLinkedSwap?.let { (role, option) ->
+        AlertDialog(
+            onDismissRequest = { pendingLinkedSwap = null },
+            title = { Text("Linked set change required") },
+            text = { Text("${option.garment.displayName} belongs to a linked set. Apply swap or regenerate the outfit?") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingLinkedSwap = null
+                        onApplySwap(role, option.garment)
+                    }
+                ) {
+                    Text("Apply anyway")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingLinkedSwap = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun ConfirmWearDialog(
+    outfit: Outfit,
+    initialDateIso: String,
+    initialSegment: TimeSegment,
+    onDismiss: () -> Unit,
+    onConfirm: (String, TimeSegment, String?, String?) -> Unit
+) {
+    var segment by remember { mutableStateOf(initialSegment) }
+    var occasion by remember { mutableStateOf("") }
+    var notes by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Confirm Worn Outfit") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Date: $initialDateIso • ${outfit.items.size} items",
+                    style = MaterialTheme.typography.labelLarge
+                )
+                Text(
+                    text = outfit.items.joinToString(", ") { it.displayNameSnapshot },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    TimeSegment.entries.forEach { seg ->
+                        FilterChip(
+                            selected = segment == seg,
+                            onClick = { segment = seg },
+                            label = { Text(seg.displayName) }
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = occasion,
+                    onValueChange = { occasion = it },
+                    label = { Text("Occasion (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = notes,
+                    onValueChange = { notes = it },
+                    label = { Text("Notes (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onConfirm(initialDateIso, segment, occasion, notes) }) {
+                Text("Mark as Worn")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+}
+
+@Composable
+private fun PostWearAvailabilityDialog(
+    record: WearRecord,
+    onDismiss: () -> Unit,
+    onApply: (List<String>, GarmentAvailability) -> Unit
+) {
+    var selected by remember { mutableStateOf(record.items.map { it.garmentId }.toSet()) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Post-wear availability") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "What would you like to do with these garments?",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                record.items.forEach { item ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                selected = if (item.garmentId in selected) selected - item.garmentId else selected + item.garmentId
+                            }
+                    ) {
+                        Checkbox(
+                            checked = item.garmentId in selected,
+                            onCheckedChange = {
+                                selected = if (item.garmentId in selected) selected - item.garmentId else selected + item.garmentId
+                            }
+                        )
+                        Text(item.displayNameSnapshot, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(
+                        onClick = { onApply(selected.toList(), GarmentAvailability.WORN_REWEARABLE) },
+                        enabled = selected.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Mark as worn but reusable") }
+                    OutlinedButton(
+                        onClick = { onApply(selected.toList(), GarmentAvailability.LAUNDRY) },
+                        enabled = selected.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Send selected to laundry") }
+                    OutlinedButton(
+                        onClick = { onApply(selected.toList(), GarmentAvailability.DRY_CLEANING) },
+                        enabled = selected.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Send selected to dry cleaning") }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Keep available") }
+        }
+    )
+}
+
+@Composable
+private fun SaveFavouriteOutfitDialog(
+    defaultName: String,
+    onDismiss: () -> Unit,
+    onSave: (String, String?) -> Unit
+) {
+    var name by remember { mutableStateOf(defaultName) }
+    var notes by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Save Favourite Outfit") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Outfit name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = notes,
+                    onValueChange = { notes = it },
+                    label = { Text("Notes (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onSave(name, notes) }) { Text("Save") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DislikeFeedbackDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (FeedbackReason?, String?) -> Unit
+) {
+    var selectedReason by remember { mutableStateOf<FeedbackReason?>(null) }
+    var notes by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Dislike Combination") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Optional reason:", style = MaterialTheme.typography.labelMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FeedbackReason.entries.forEach { reason ->
+                        FilterChip(
+                            selected = selectedReason == reason,
+                            onClick = { selectedReason = if (selectedReason == reason) null else reason },
+                            label = { Text(reason.displayName) }
+                        )
+                    }
+                }
+                OutlinedTextField(
+                    value = notes,
+                    onValueChange = { notes = it },
+                    label = { Text("Notes (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onConfirm(selectedReason, notes) }) { Text("Submit") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+}
+
+@Composable
+private fun BlockPairingDialog(
+    items: List<OutfitItem>,
+    onDismiss: () -> Unit,
+    onBlock: (String, String) -> Unit
+) {
+    var first by remember { mutableStateOf(items.firstOrNull()) }
+    var second by remember { mutableStateOf(items.getOrNull(1)) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Do not recommend together") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Select two garments to never pair together:", style = MaterialTheme.typography.bodySmall)
+                items.forEach { item ->
+                    val isFirst = first?.garmentId == item.garmentId
+                    val isSecond = second?.garmentId == item.garmentId
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                when {
+                                    isFirst -> first = null
+                                    isSecond -> second = null
+                                    first == null -> first = item
+                                    else -> second = item
+                                }
+                            }
+                            .padding(vertical = 4.dp)
+                    ) {
+                        Checkbox(checked = isFirst || isSecond, onCheckedChange = null)
+                        Text("${item.role.displayName}: ${item.displayNameSnapshot}", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            val a = first
+            val b = second
+            Button(
+                onClick = { if (a != null && b != null) onBlock(a.garmentId, b.garmentId) },
+                enabled = a != null && b != null && a.garmentId != b.garmentId
+            ) {
+                Text("Block Pair")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        }
+    )
+}
+
+@Composable
+private fun OutfitItemRow(
+    item: OutfitItem,
+    garmentWithPhotos: GarmentWithPhotos?,
+    photoStorageManager: PhotoStorageManager,
+    isLocked: Boolean,
+    onTapGarment: () -> Unit,
+    onToggleLock: () -> Unit,
+    onSwap: () -> Unit
+) {
+    val thumbPath = garmentWithPhotos?.primaryPhoto?.let {
+        photoStorageManager.resolveFile(it.thumbnailRelativePath ?: it.relativePath).absolutePath
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onTapGarment)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(50.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainer),
+            contentAlignment = Alignment.Center
+        ) {
+            LocalPhotoImage(
+                filePath = thumbPath,
+                contentDescription = item.displayNameSnapshot,
+                contentScale = ContentScale.Crop,
+                maxEdgePx = 200,
+                modifier = Modifier.fillMaxSize(),
+                fallback = {
+                    GarmentColorDot(color = item.primaryColorSnapshot, sizeDp = 18)
+                }
+            )
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = item.displayNameSnapshot,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                GarmentColorDot(color = item.primaryColorSnapshot, sizeDp = 10)
+                Text(
+                    text = "${item.role.displayName} • ${item.primaryColorSnapshot.displayName}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        IconButton(onClick = onToggleLock) {
+            Icon(
+                imageVector = if (isLocked) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
+                contentDescription = if (isLocked) "Unlock ${item.displayNameSnapshot}" else "Lock ${item.displayNameSnapshot}",
+                tint = if (isLocked) AttireBrandColors.ChampagneGold else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        IconButton(onClick = onSwap) {
+            Icon(
+                imageVector = Icons.Outlined.SwapHoriz,
+                contentDescription = "Swap ${item.role.displayName}"
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ManualWeatherDialog(
+    initialTempC: Double?,
+    initialRainy: Boolean,
+    initialWindy: Boolean,
+    initialExposure: ExposureLevel,
+    onDismiss: () -> Unit,
+    onApply: (Double?, Boolean, Boolean, ExposureLevel) -> Unit
+) {
+    var tempText by remember { mutableStateOf(initialTempC?.toInt()?.toString() ?: "") }
+    var isRainy by remember { mutableStateOf(initialRainy) }
+    var isWindy by remember { mutableStateOf(initialWindy) }
+    var exposure by remember { mutableStateOf(initialExposure) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Manual Weather") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = tempText,
+                    onValueChange = { tempText = it },
+                    label = { Text("Expected temperature (°C)") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(checked = isRainy, onCheckedChange = { isRainy = it })
+                    Text("Rainy")
+                    Spacer(Modifier.width(12.dp))
+                    Checkbox(checked = isWindy, onCheckedChange = { isWindy = it })
+                    Text("Windy")
+                }
+                Text("Exposure", style = MaterialTheme.typography.labelMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ExposureLevel.entries.forEach { level ->
+                        FilterChip(
+                            selected = exposure == level,
+                            onClick = { exposure = level },
+                            label = { Text(level.displayName) }
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val parsed = tempText.trim().toDoubleOrNull()
+                    onApply(parsed, isRainy, isWindy, exposure)
+                }
+            ) {
+                Text("Apply")
+            }
+        },
+        dismissButton = {
+            Row {
+                TextButton(
+                    onClick = { onApply(null, false, false, ExposureLevel.MIXED) }
+                ) {
+                    Text("Clear")
+                }
+                TextButton(onClick = onDismiss) {
+                    Text("Cancel")
+                }
+            }
+        }
+    )
+}
+
+private fun slotDisplayOrder(role: OutfitSlotRole): Int = when (role) {
+    OutfitSlotRole.SUIT_JACKET, OutfitSlotRole.BLAZER, OutfitSlotRole.TRADITIONAL_JACKET -> 1
+    OutfitSlotRole.OVERCOAT -> 2
+    OutfitSlotRole.SWEATER, OutfitSlotRole.WAISTCOAT -> 3
+    OutfitSlotRole.SHIRT, OutfitSlotRole.TRADITIONAL_TOP -> 4
+    OutfitSlotRole.TIE -> 5
+    OutfitSlotRole.SUIT_TROUSERS, OutfitSlotRole.TROUSERS, OutfitSlotRole.TRADITIONAL_BOTTOM -> 6
+    OutfitSlotRole.BELT -> 7
+    OutfitSlotRole.SHOES -> 8
+    OutfitSlotRole.SOCKS -> 9
+    else -> 10
 }

@@ -1,0 +1,343 @@
+package com.attire.wardrobe.domain.compatibility
+
+import com.attire.wardrobe.core.model.DressCodeSlot
+import com.attire.wardrobe.core.model.Garment
+import com.attire.wardrobe.core.model.GarmentSet
+import com.attire.wardrobe.core.model.Outfit
+import com.attire.wardrobe.core.model.OutfitItem
+import com.attire.wardrobe.core.model.OutfitSlotRole
+import com.attire.wardrobe.core.model.OutfitSource
+import com.attire.wardrobe.core.model.SetStandalonePolicy
+import com.attire.wardrobe.core.model.SlotRequirement
+import java.util.UUID
+
+/**
+ * Pure Kotlin deterministic outfit recommendation engine (Phase 2).
+ * Uses lazy backtracking with smallest-pool-first ordering, early hard-constraint
+ * pruning, bounded evaluation budget, style-floor prioritisation, and core-item diversity.
+ */
+class DeterministicRecommendationEngine(
+    private val maxEvaluatedCandidates: Int = 4_000
+) : OutfitRecommendationEngine {
+
+    override val rulePackMetadata: RulePackMetadata = RulebookCatalog.metadata
+
+    private data class SlotPool(
+        val slot: DressCodeSlot,
+        val candidates: List<Garment?> // null represents skipping an OPTIONAL slot
+    )
+
+    override fun recommend(request: RecommendationRequest): RecommendationResult {
+        val prep = HardConstraintEvaluator.prepareEligiblePools(
+            wardrobe = request.wardrobe,
+            sets = request.garmentSets,
+            template = request.template,
+            context = request.context,
+            feedback = request.feedback
+        )
+
+        val mandatoryDiagnostics = prep.diagnostics.filter {
+            it.ruleId in setOf("R01", "R02", "R03", "R04", "R06", "R07")
+        }
+        val missingMandatorySlot = request.template.slots.any { slot ->
+            slot.requirement == SlotRequirement.MANDATORY &&
+                prep.eligibleByRole[slot.role].orEmpty().isEmpty()
+        }
+
+        if (missingMandatorySlot || mandatoryDiagnostics.isNotEmpty()) {
+            return RecommendationResult(
+                primaryOutfit = null,
+                alternatives = emptyList(),
+                diagnostics = prep.diagnostics.distinctBy { "${it.ruleId}:${it.reason}" },
+                weatherUsed = request.context.weather?.isKnown == true,
+                lowStyleConfidence = false,
+                timedOut = false
+            )
+        }
+
+        val slotPools = buildOrderedSlotPools(request, prep)
+        val deadlineNanos = System.nanoTime() + request.timeBudgetMs.coerceAtLeast(50L) * 1_000_000L
+
+        val validRanked = ArrayList<RankedOutfit>()
+        var evaluatedCount = 0
+        var timedOut = false
+
+        val currentAssignments = LinkedHashMap<OutfitSlotRole, Garment>()
+        val usedGarmentIds = HashSet<String>()
+
+        fun backtrack(slotIndex: Int) {
+            if (timedOut) return
+            if (evaluatedCount >= maxEvaluatedCandidates || System.nanoTime() >= deadlineNanos) {
+                timedOut = true
+                return
+            }
+
+            if (slotIndex == slotPools.size) {
+                val hardFailures = HardConstraintEvaluator.validateAssignment(
+                    assignments = currentAssignments,
+                    template = request.template,
+                    context = request.context,
+                    setById = prep.setById,
+                    blockedPairs = prep.blockedPairs
+                )
+                if (hardFailures.isNotEmpty()) return
+
+                evaluatedCount++
+                val eval = StyleAndWeatherEvaluator.evaluate(
+                    assignments = currentAssignments,
+                    context = request.context,
+                    weights = request.weights
+                )
+                val items = currentAssignments.entries.map { (role, garment) ->
+                    OutfitItem(
+                        garmentId = garment.id,
+                        role = role,
+                        displayNameSnapshot = garment.displayName,
+                        primaryColorSnapshot = garment.primaryColor.color
+                    )
+                }
+                val outfit = Outfit(
+                    id = UUID.nameUUIDFromBytes(
+                        items.sortedBy { it.role.code }.joinToString("|") { "${it.role.code}:${it.garmentId}" }.toByteArray()
+                    ).toString(),
+                    templateId = request.template.id,
+                    templateVersion = request.template.version,
+                    source = OutfitSource.ENGINE_RECOMMENDED,
+                    items = items,
+                    scoreSnapshot = eval.totalScore,
+                    rulePackVersion = rulePackMetadata.version,
+                    isCompliantWithTemplate = true,
+                    createdAtEpochMs = 0L
+                )
+                validRanked += RankedOutfit(
+                    outfit = outfit,
+                    totalScore = eval.totalScore,
+                    componentScores = eval.componentScores,
+                    explanations = eval.explanations,
+                    warnings = eval.warnings,
+                    triggeredRuleIds = eval.triggeredRuleIds
+                )
+                return
+            }
+
+            val pool = slotPools[slotIndex]
+            for (candidate in pool.candidates) {
+                if (timedOut) return
+
+                if (candidate == null) {
+                    backtrack(slotIndex + 1)
+                    continue
+                }
+
+                // R05: No duplicate physical garment
+                if (candidate.id in usedGarmentIds) continue
+
+                // R06: Early pairing block pruning against already-chosen items
+                if (usedGarmentIds.any { existingId -> (existingId to candidate.id) in prep.blockedPairs }) {
+                    continue
+                }
+
+                // R04: Early matching-set pruning for suit jacket & trousers
+                if (!isCompatibleWithAssignedSet(pool.slot, candidate, currentAssignments, prep.setById, request.template.requiresMatchingSet)) {
+                    continue
+                }
+
+                currentAssignments[pool.slot.role] = candidate
+                usedGarmentIds += candidate.id
+                backtrack(slotIndex + 1)
+                usedGarmentIds -= candidate.id
+                currentAssignments.remove(pool.slot.role)
+            }
+        }
+
+        backtrack(0)
+
+        if (validRanked.isEmpty()) {
+            val noOutfitDiagnostics = listOf(
+                RejectionDiagnostic(
+                    "R40",
+                    if (timedOut) {
+                        "Search budget reached before finding a valid outfit."
+                    } else {
+                        "No valid outfit satisfies all template, lock, and matching-set constraints."
+                    }
+                )
+            )
+            return RecommendationResult(
+                primaryOutfit = null,
+                alternatives = emptyList(),
+                diagnostics = noOutfitDiagnostics,
+                weatherUsed = request.context.weather?.isKnown == true,
+                lowStyleConfidence = false,
+                timedOut = timedOut
+            )
+        }
+
+        // Apply temporary session exclusions (for Regenerate) only if non-excluded options exist
+        val nonExcluded = validRanked.filter {
+            it.outfit.fingerprint() !in request.context.sessionExcludedOutfitFingerprints
+        }
+        val poolToRank = if (nonExcluded.isNotEmpty()) nonExcluded else validRanked
+
+        // Style-floor prioritisation: candidates with both style components >= 50 precede lower-confidence ones
+        val sorted = poolToRank.sortedWith(
+            compareByDescending<RankedOutfit> {
+                it.componentScores.colour >= 50.0 && it.componentScores.patternAndStyle >= 50.0
+            }
+                .thenByDescending { it.totalScore }
+                .thenBy { it.outfit.fingerprint() }
+        )
+
+        val primary = sorted.first()
+        val alternatives = selectDiverseAlternatives(
+            primary = primary,
+            sortedCandidates = sorted.drop(1),
+            maxAlternatives = (request.maxAlternatives - 1).coerceAtLeast(0)
+        )
+
+        val lowStyleConfidence = primary.componentScores.colour < 50.0 ||
+            primary.componentScores.patternAndStyle < 50.0
+
+        val resultDiagnostics = if (timedOut) {
+            listOf(RejectionDiagnostic("R40", "Search stopped early due to time budget; showing best found."))
+        } else {
+            emptyList()
+        }
+
+        return RecommendationResult(
+            primaryOutfit = primary,
+            alternatives = alternatives,
+            diagnostics = resultDiagnostics,
+            weatherUsed = primary.componentScores.weather != null,
+            lowStyleConfidence = lowStyleConfidence,
+            timedOut = timedOut
+        )
+    }
+
+    private fun buildOrderedSlotPools(
+        request: RecommendationRequest,
+        prep: HardConstraintEvaluator.EligibilityResult
+    ): List<SlotPool> {
+        val lockedIds = request.context.lockedGarmentIds
+        val activeSlots = request.template.slots.filter { it.requirement != SlotRequirement.PROHIBITED }
+
+        val rawPools = activeSlots.map { slot ->
+            val eligible = prep.eligibleByRole[slot.role].orEmpty()
+                .sortedWith(compareByDescending<Garment> { it.isFavourite }.thenBy { it.id })
+
+            // If a locked garment fits this slot and isn't already forced elsewhere, restrict to it
+            val lockedForSlot = eligible.filter { it.id in lockedIds }
+            val bounded = if (lockedForSlot.isNotEmpty()) {
+                lockedForSlot
+            } else if (slot.requirement == SlotRequirement.OPTIONAL && eligible.size > 6) {
+                // Keep search fast on 500-item wardrobes while preserving colour/warmth variety
+                eligible.distinctBy { "${it.primaryColor.color.code}:${it.warmth.code}:${it.pattern.code}" }.take(6)
+            } else if (eligible.size > 16) {
+                eligible.take(16)
+            } else {
+                eligible
+            }
+
+            val candidates: List<Garment?> = if (slot.requirement == SlotRequirement.OPTIONAL && lockedForSlot.isEmpty()) {
+                val weather = request.context.weather
+                val preferLayerFirst = weather?.isKnown == true && (weather.effectiveTempC ?: 20.0) < 15.0 &&
+                    slot.role in setOf(OutfitSlotRole.SWEATER, OutfitSlotRole.OVERCOAT, OutfitSlotRole.WAISTCOAT)
+                if (preferLayerFirst) {
+                    bounded + null
+                } else {
+                    listOf(null) + bounded
+                }
+            } else {
+                bounded
+            }
+
+            SlotPool(slot = slot, candidates = candidates)
+        }
+
+        // Smallest / most restrictive pools first, mandatory before optional
+        return rawPools.sortedWith(
+            compareBy<SlotPool> { it.slot.requirement != SlotRequirement.MANDATORY }
+                .thenBy { it.candidates.size }
+                .thenBy { it.slot.role.code }
+        )
+    }
+
+    private fun isCompatibleWithAssignedSet(
+        slot: DressCodeSlot,
+        candidate: Garment,
+        assigned: Map<OutfitSlotRole, Garment>,
+        setById: Map<String, GarmentSet>,
+        templateRequiresMatchingSet: Boolean
+    ): Boolean {
+        val needsSet = slot.requiresMatchingSet || templateRequiresMatchingSet
+        if (needsSet && slot.role == OutfitSlotRole.SUIT_TROUSERS) {
+            val jacket = assigned[OutfitSlotRole.SUIT_JACKET] ?: assigned[OutfitSlotRole.BLAZER]
+            if (jacket != null && (candidate.setId == null || candidate.setId != jacket.setId)) {
+                return false
+            }
+        }
+        if (needsSet && slot.role == OutfitSlotRole.SUIT_JACKET) {
+            val trousers = assigned[OutfitSlotRole.SUIT_TROUSERS] ?: assigned[OutfitSlotRole.TROUSERS]
+            if (trousers != null && (candidate.setId == null || candidate.setId != trousers.setId)) {
+                return false
+            }
+        }
+        val setId = candidate.setId
+        if (setId != null) {
+            val set = setById[setId]
+            if (set != null && set.standalonePolicy == SetStandalonePolicy.LINKED_ONLY) {
+                // If another member of a different set is already assigned in a suit role, skip
+                val conflicting = assigned.values.any { other ->
+                    other.setId != null && other.setId != setId &&
+                        setById[other.setId]?.standalonePolicy == SetStandalonePolicy.LINKED_ONLY &&
+                        other.category == candidate.category
+                }
+                if (conflicting) return false
+            }
+        }
+        return true
+    }
+
+    private fun selectDiverseAlternatives(
+        primary: RankedOutfit,
+        sortedCandidates: List<RankedOutfit>,
+        maxAlternatives: Int
+    ): List<RankedOutfit> {
+        if (maxAlternatives <= 0 || sortedCandidates.isEmpty()) return emptyList()
+
+        val selected = mutableListOf(primary)
+        val alternatives = mutableListOf<RankedOutfit>()
+
+        for (candidate in sortedCandidates) {
+            if (alternatives.size >= maxAlternatives) break
+            val tooSimilar = selected.any { existing ->
+                coreOverlapRatio(existing.outfit, candidate.outfit) >= 0.85
+            }
+            if (!tooSimilar) {
+                alternatives += candidate
+                selected += candidate
+            }
+        }
+        return alternatives
+    }
+
+    private fun coreOverlapRatio(a: Outfit, b: Outfit): Double {
+        val coreRoles = setOf(
+            OutfitSlotRole.SHIRT,
+            OutfitSlotRole.TROUSERS,
+            OutfitSlotRole.SUIT_TROUSERS,
+            OutfitSlotRole.BLAZER,
+            OutfitSlotRole.SUIT_JACKET,
+            OutfitSlotRole.TIE,
+            OutfitSlotRole.OVERCOAT,
+            OutfitSlotRole.TRADITIONAL_TOP,
+            OutfitSlotRole.TRADITIONAL_BOTTOM
+        )
+        val coreA = a.items.filter { it.role in coreRoles }.map { it.garmentId }.toSet()
+        val coreB = b.items.filter { it.role in coreRoles }.map { it.garmentId }.toSet()
+        if (coreA.isEmpty() || coreB.isEmpty()) return 0.0
+        val intersection = coreA.intersect(coreB).size.toDouble()
+        val union = maxOf(coreA.size, coreB.size).toDouble()
+        return intersection / union
+    }
+}

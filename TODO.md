@@ -1,22 +1,26 @@
 # Attire — TODO
 
-## Phase 0
-- [x] Gradle Kotlin DSL + Version Catalog + AGP 9.0.1 / Kotlin 2.3.20 / KSP 2.3.6 / Room 2.7.1 / Compose BOM 2026.03.01
-- [x] Core domain models and contracts (`core.model`, `domain.*`)
-- [x] Room v1 scaffold & DataStore appearance preferences
-- [x] Compose shell (`Today`, `Wardrobe`, `Planner`, `History`, `Settings`)
-- [x] Unit & instrumentation test suite + `PHASE_0_TEST_REPORT.md`
+## Phase 0 & Phase 1
+- [x] Project baseline, Room v2, PhotoStorageManager, on-device CIELAB colour detection, Wardrobe UI, Midnight Teal brand identity
 
-## Phase 1
-- [x] Adaptive launcher icon (`Midnight Teal Lapel and Tie.png`) & brand palette theme
-- [x] Room v2 schema (`garments` v2, `garment_photos`, `garment_sets`, `garment_set_members`) + `MIGRATION_1_2`
-- [x] App-private photo storage (`PhotoStorageManager`) & Photo Picker / Camera capture (`FileProvider`)
-- [x] On-device colour detection (`ColorAnalyzer` + `AndroidColorDetector`) & tap-to-sample
-- [x] Wardrobe grid/list, Quick Capture / Unified Editor, Garment Details, Garment Sets, Today readiness
-- [x] Phase 1 unit, database migration, and UI tests
-- [x] `PHASE_1_DEVICE_TEST_CHECKLIST.md` & `PHASE_1_TEST_REPORT.md`
+## Phase 2
+- [x] 9 configurable built-in dress code templates + Template Manager UI (`DressTemplateRepository`, `TemplatesScreen`)
+- [x] Manual weather context + Cold Tolerance (`TodayViewModel`, `SettingsScreen`)
+- [x] Pure Kotlin Rulebook v1.0 (`R01–R40`, all 3 matrices, 3 style profiles)
+- [x] Lazy backtracking candidate generator, diversity selection, lock/swap/regenerate, Manual Outfit Builder
+- [x] Room v3 schema (`dress_templates`, `dress_template_slots`, `selected_outfits`, `selected_outfit_items`) + `MIGRATION_2_3`
+- [x] 50 reference outfit fixtures (`Rulebook50FixturesTest`), 100/500-garment benchmarks, DB migration & E2E Compose tests
+- [x] `PHASE_2_DEVICE_TEST_CHECKLIST.md` & `PHASE_2_TEST_REPORT.md`
 
-## Phase 2 (Awaiting Owner Approval)
-- [ ] Dress code templates & context (F10–F12)
-- [ ] Fashion rules R01–R40 & 50 reference fixtures
-- [ ] Lazy backtracking outfit generator, lock & replace, diversity (F13–F16, F19, F21)
+## Phase 2.1
+- [x] WeatherAPI.com HTTPS client (`WeatherApiClient`), `AndroidKeystoreApiKeyStore` (AES-GCM), Room v4 (`weather_locations`, `weather_cache`, `MIGRATION_3_4`)
+- [x] `WeatherRepository` with foreground refresh, in-flight deduplication, `Retry-After` throttling, and Mussoorie default suggestion
+- [x] `HourlyWeatherAggregator` & `StyleAndWeatherEvaluator` variability/rain enhancements
+- [x] `WeatherSettingsScreen`, `WeatherDetailsSheet`, and Today weather override/period wiring
+- [x] `PHASE_2_1_DEVICE_TEST_CHECKLIST.md` & `PHASE_2_1_TEST_REPORT.md`
+
+## Phase 3 (Awaiting Owner Approval)
+- [ ] Confirm wear & wear history (F17–F18)
+- [ ] Outfit feedback & bounded preference learning (F20)
+- [ ] Laundry tracking & wear rotation activation (F21–F22)
+- [ ] Future outfit planning (F23)

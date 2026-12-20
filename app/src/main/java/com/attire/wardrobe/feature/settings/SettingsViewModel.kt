@@ -3,6 +3,7 @@ package com.attire.wardrobe.feature.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.attire.wardrobe.core.model.ColdTolerance
 import com.attire.wardrobe.core.model.StyleProfile
 import com.attire.wardrobe.core.preferences.AppearancePreferences
 import com.attire.wardrobe.core.preferences.AppearancePreferencesRepository
@@ -38,6 +39,12 @@ class SettingsViewModel(
     fun setDefaultStyleProfile(profile: StyleProfile) {
         viewModelScope.launch {
             preferencesRepository.setDefaultStyleProfile(profile)
+        }
+    }
+
+    fun setColdTolerance(tolerance: ColdTolerance) {
+        viewModelScope.launch {
+            preferencesRepository.setColdTolerance(tolerance)
         }
     }
 

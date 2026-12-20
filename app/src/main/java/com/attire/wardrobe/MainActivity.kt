@@ -35,7 +35,13 @@ import com.attire.wardrobe.feature.history.HistoryScreen
 import com.attire.wardrobe.feature.planner.PlannerScreen
 import com.attire.wardrobe.feature.settings.SettingsScreen
 import com.attire.wardrobe.feature.settings.SettingsViewModel
+import com.attire.wardrobe.feature.settings.WeatherSettingsScreen
+import com.attire.wardrobe.feature.settings.WeatherSettingsViewModel
+import com.attire.wardrobe.feature.today.ManualOutfitBuilderScreen
+import com.attire.wardrobe.feature.today.TemplatesScreen
+import com.attire.wardrobe.feature.today.TemplatesViewModel
 import com.attire.wardrobe.feature.today.TodayScreen
+import com.attire.wardrobe.feature.today.TodayViewModel
 import com.attire.wardrobe.feature.wardrobe.GarmentDetailsScreen
 import com.attire.wardrobe.feature.wardrobe.GarmentEditorScreen
 import com.attire.wardrobe.feature.wardrobe.GarmentEditorViewModel
@@ -83,9 +89,21 @@ fun AttireShell(
         ?: PrimaryDestination.TODAY
 
     val preferences by settingsViewModel.preferences.collectAsStateWithLifecycle()
-    val activeGarments by container.wardrobeRepository
-        .observeActiveGarments()
-        .collectAsStateWithLifecycle(initialValue = emptyList())
+
+    val todayViewModel: TodayViewModel = viewModel(
+        factory = TodayViewModel.Factory(
+            wardrobeRepository = container.wardrobeRepository,
+            garmentSetRepository = container.garmentSetRepository,
+            dressTemplateRepository = container.dressTemplateRepository,
+            selectedOutfitRepository = container.selectedOutfitRepository,
+            preferencesRepository = container.appearancePreferencesRepository,
+            weatherRepository = container.weatherRepository,
+            recommendationEngine = container.recommendationEngine,
+            interactionEngine = container.outfitInteractionEngine,
+            photoStorageManager = container.photoStorageManager
+        )
+    )
+    val todayUiState by todayViewModel.uiState.collectAsStateWithLifecycle()
 
     val wardrobeViewModel: WardrobeViewModel = viewModel(
         factory = WardrobeViewModel.Factory(
@@ -164,7 +182,26 @@ fun AttireShell(
         ) {
             composable(PrimaryDestination.TODAY.route) {
                 TodayScreen(
-                    activeGarments = activeGarments,
+                    uiState = todayUiState,
+                    photoStorageManager = container.photoStorageManager,
+                    onSelectDate = todayViewModel::selectDate,
+                    onSelectSegment = todayViewModel::selectSegment,
+                    onSelectLocation = todayViewModel::selectLocation,
+                    onRefreshWeather = todayViewModel::refreshWeatherNow,
+                    onSelectTemplate = todayViewModel::selectTemplate,
+                    onSelectStyleProfile = todayViewModel::selectStyleProfile,
+                    onSetWeather = todayViewModel::setManualWeather,
+                    onUseAutomaticWeather = todayViewModel::useAutomaticWeather,
+                    onIgnoreWeather = todayViewModel::ignoreWeather,
+                    onGenerateOutfit = todayViewModel::generateOutfit,
+                    onSelectAlternative = todayViewModel::selectAlternative,
+                    onToggleLock = todayViewModel::toggleLock,
+                    onClearLocksAndExclusions = todayViewModel::clearLocksAndExclusions,
+                    onOpenSwap = todayViewModel::openSwapSheet,
+                    onCloseSwap = todayViewModel::closeSwapSheet,
+                    onApplySwap = todayViewModel::applySwap,
+                    onUseThisOutfit = todayViewModel::useThisOutfit,
+                    onOpenGarmentDetails = { id -> navController.navigate(AttireRoutes.garmentDetails(id)) },
                     onAddGarment = { navController.navigate(AttireRoutes.GARMENT_ADD) },
                     onOpenWardrobe = {
                         navController.navigate(PrimaryDestination.WARDROBE.route) {
@@ -174,7 +211,10 @@ fun AttireShell(
                             launchSingleTop = true
                             restoreState = true
                         }
-                    }
+                    },
+                    onOpenTemplates = { navController.navigate(AttireRoutes.TEMPLATES) },
+                    onOpenManualBuilder = { navController.navigate(AttireRoutes.MANUAL_BUILDER) },
+                    onOpenWeatherSettings = { navController.navigate(AttireRoutes.WEATHER_SETTINGS) }
                 )
             }
 
@@ -215,7 +255,49 @@ fun AttireShell(
                     preferences = preferences,
                     onSelectThemeMode = settingsViewModel::setThemeMode,
                     onToggleDynamicColor = settingsViewModel::setUseDynamicColor,
-                    onSelectStyleProfile = settingsViewModel::setDefaultStyleProfile
+                    onSelectStyleProfile = settingsViewModel::setDefaultStyleProfile,
+                    onSelectColdTolerance = settingsViewModel::setColdTolerance,
+                    onOpenWeatherSettings = { navController.navigate(AttireRoutes.WEATHER_SETTINGS) }
+                )
+            }
+
+            composable(AttireRoutes.WEATHER_SETTINGS) {
+                val weatherVm: WeatherSettingsViewModel = viewModel(
+                    factory = WeatherSettingsViewModel.Factory(
+                        weatherRepository = container.weatherRepository,
+                        preferencesRepository = container.appearancePreferencesRepository
+                    )
+                )
+                val weatherUiState by weatherVm.uiState.collectAsStateWithLifecycle()
+                WeatherSettingsScreen(
+                    uiState = weatherUiState,
+                    viewModel = weatherVm,
+                    onNavigateBack = { navController.popBackStack() }
+                )
+            }
+
+            composable(AttireRoutes.TEMPLATES) {
+                val templatesVm: TemplatesViewModel = viewModel(
+                    factory = TemplatesViewModel.Factory(container.dressTemplateRepository)
+                )
+                val templates by templatesVm.templates.collectAsStateWithLifecycle()
+                TemplatesScreen(
+                    templates = templates,
+                    onNavigateBack = { navController.popBackStack() },
+                    onSaveTemplate = templatesVm::saveTemplate,
+                    onDuplicateTemplate = templatesVm::duplicateTemplate,
+                    onSetDefault = templatesVm::setDefault,
+                    onSetArchived = templatesVm::setArchived,
+                    onRestoreDefaults = templatesVm::restoreDefaults
+                )
+            }
+
+            composable(AttireRoutes.MANUAL_BUILDER) {
+                ManualOutfitBuilderScreen(
+                    todayState = todayUiState,
+                    interactionEngine = container.outfitInteractionEngine,
+                    onNavigateBack = { navController.popBackStack() },
+                    onSaveOutfit = todayViewModel::saveManualOutfit
                 )
             }
 

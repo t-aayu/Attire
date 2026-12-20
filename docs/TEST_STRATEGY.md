@@ -1,21 +1,23 @@
 # Test Strategy
 
-## Phase 0 & Phase 1 Automated Tests (Implemented)
+## Phase 0–3 Automated Tests (Implemented)
 
-### Unit Tests (`app/src/test`)
-- `DomainModelsTest` (7 tests): Broad colour palette, hex/RGB anchors, lightness groups, patterns, warmth, category defaults, UUIDs, outfit fingerprints.
-- `ScoringAndProfileTest` (4 tests): Default scoring weights, weather-omitted renormalization, style profiles.
-- `AppearancePreferencesRepositoryTest` (2 tests): DataStore persistence for theme mode, dynamic colour, style profile.
-- `NavigationContractTest` (2 tests): Primary tabs and secondary Settings route.
-- `ColorAnalyzerTest` (7 tests): All 20 solid palette colours, navy/blue/black/grey distinctions, central 60% background suppression, secondary colour >= 20%, low-confidence `CHECK_COLOR`, transparency/empty inputs, tap-to-sample `samplePatch`.
-- `GarmentNameGeneratorTest` (3 tests): Auto-generated names, unknown/solid omissions, collision suffixes.
+### Unit Tests (`app/src/test` — 49/49 passing)
+- `DomainModelsTest` (7 tests) & `ScoringAndProfileTest` (4 tests)
+- `NavigationContractTest` (2 tests) & `AppearancePreferencesRepositoryTest` (2 tests)
+- `ColorAnalyzerTest` (8 tests) & `GarmentNameGeneratorTest` (3 tests)
+- `Rulebook50FixturesTest` (1 suite executing all 50 reference outfit fixtures from Rulebook §8–10)
+- `CompatibilityMatricesAndRulesTest` (4 tests): all 3 matrices, missing-weather renormalisation, weather warmth + cold tolerance + exposure, style profiles.
+- `RecommendationEngineAndBenchmarkTest` (3 tests): empty/incomplete diagnostics, deterministic lock/regenerate/swap, 100-garment and 500-garment synthetic benchmarks.
+- `WeatherApiClientTest` (3 tests): forecast/search parsing, 401 invalid-key & 429 `Retry-After` handling without key leakage.
+- `HourlyWeatherAggregatorTest` (2 tests): Mussoorie morning-to-afternoon range + elapsed-hour filtering and daily summary fallback.
+- `WeatherRecommendationIntegrationTest` (2 tests): temperature variability favouring removable sweater layer and rain advisory propagation.
+- `Phase3RotationAndNoveltyTest` (4 tests): category rotation (`R34–R35`), disabled rotation & small wardrobe, novelty tiers (`R36`), 500-garment + 1,000-wear-record benchmark.
+- `Phase3PreferenceAndPlanningTest` (4 tests): blocked pairing hard rejection, bounded preference learning & weather-dislike isolation, distinct wear days vs sessions, planned outfit conflict detection.
 
-### Instrumentation & Database Tests (`app/src/androidTest`)
-- `AttireDatabaseTest`: Room CRUD, photo & set membership, archive/restore, duplicate, dissolve set, permanent delete, and `MIGRATION_1_2` from an actual v1 SQLite database.
-- `AttireShellTest`: Compose UI end-to-end navigation across tabs, Settings, adding a garment without photo, and opening garment details.
-
-## Future Test Strategy (Phases 2–4)
-
-- **Phase 2:** Executable JUnit fixtures for all 50 reference outfits (Rulebook §8–10), hard constraint enforcement (R01–R07), colour matrix evaluation, diversity selection, and performance benchmarks (100-item wardrobe < 1s P95).
-- **Phase 3:** Transactional wear confirmation/undo, same-day multiple outfits, laundry availability transitions, rotation recency, and bounded preference learning.
-- **Phase 4:** Backup encryption/decryption, path traversal & wrong-password rejection, merge/replace conflict resolution, interrupted restore recovery, offline/stale weather handling.
+### Instrumentation & Database Tests (`app/src/androidTest` — 13/13 passing on `nexus_test` AVD)
+- `AttireDatabaseTest`: Room CRUD, sets, archive/restore, duplicate, `MIGRATION_1_2` -> `MIGRATION_2_3` -> `MIGRATION_3_4` -> `MIGRATION_4_5`, and built-in template seeding.
+- `PhotoStorageManagerTest`: JPEG file URI & `FileProvider` `content://` URI import, thumbnail generation, colour detection.
+- `WeatherKeyStoreAndMigrationTest`: `AndroidKeystoreApiKeyStore` AES-GCM encrypt/read/replace/clear and Room `3 -> 5` migration + cache retention.
+- `Phase3PersistenceAndE2ETest`: duplicate confirmation prevention, multiple outfits/day, deleted garment snapshot preservation, laundry exclusion/return, favourite/feedback/reset, and plan persistence.
+- `AttireShellTest`: Tab & Settings navigation, garment creation/details, Phase 2 E2E, Phase 2.1 Weather Settings, and Phase 3 wear confirmation -> History -> Planner -> Laundry E2E.

@@ -12,8 +12,9 @@ Derived from Product Spec §11 and Phase 0 §15.
 - Extension: `.attirebackup` (encrypted container using AES-GCM with password-derived key, random salt, and nonce; no plaintext temp retention).
 - Contents:
   - `manifest.json` (archive schema version, app version, rule pack version, createdAt UTC, entity counts, per-file SHA-256 hashes)
-  - `data.json` (garments, sets, templates, wear records, feedback, settings, tombstones)
+  - `data.json` (garments, sets, templates, wear records with historical snapshots, favourite outfits, feedback & blocked pairings, availability/laundry events, outfit plans, rotation & personalisation settings, saved outfit weather snapshots, tombstones)
   - `photos/<garmentId>/<photoId>.jpg` (managed or original garment photos)
+- **Exclusions:** Device-specific Keystore-encrypted WeatherAPI credentials (`weather_key.enc`) and replaceable forecast cache (`weather_cache`) MUST NOT be exported in portable backups.
 
 ## Restoration & Safety Principles
 

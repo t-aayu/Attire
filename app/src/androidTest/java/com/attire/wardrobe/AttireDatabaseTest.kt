@@ -193,7 +193,11 @@ class AttireDatabaseTest {
         helper.writableDatabase.close()
 
         val migratedDb = Room.databaseBuilder(context, AttireDatabase::class.java, dbName)
-            .addMigrations(AttireDatabase.MIGRATION_1_2)
+            .addMigrations(
+                AttireDatabase.MIGRATION_1_2,
+                AttireDatabase.MIGRATION_2_3,
+                AttireDatabase.MIGRATION_3_4
+            )
             .allowMainThreadQueries()
             .build()
 
@@ -201,6 +205,14 @@ class AttireDatabaseTest {
         assertNotNull(migratedGarment)
         assertEquals("White Formal Shirt", migratedGarment?.displayName)
         assertTrue(migratedGarment?.isFavourite == true)
+
+        // Verify v3 tables work after v1->v2->v3 migration
+        val templateRepo = com.attire.wardrobe.data.repository.DressTemplateRepository(
+            migratedDb,
+            migratedDb.dressTemplateDao()
+        )
+        templateRepo.ensureBuiltInTemplatesSeeded()
+        assertEquals(9, templateRepo.observeActiveTemplates().first().size)
 
         migratedDb.close()
         context.deleteDatabase(dbName)

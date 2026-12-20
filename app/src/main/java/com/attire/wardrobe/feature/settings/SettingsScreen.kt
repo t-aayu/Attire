@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.attire.wardrobe.BuildConfig
 import com.attire.wardrobe.core.common.AppVersionInfo
+import com.attire.wardrobe.core.model.ColdTolerance
 import com.attire.wardrobe.core.model.StyleProfile
 import com.attire.wardrobe.core.preferences.AppearancePreferences
 import com.attire.wardrobe.core.preferences.ThemeMode
@@ -33,6 +34,8 @@ fun SettingsScreen(
     onSelectThemeMode: (ThemeMode) -> Unit,
     onToggleDynamicColor: (Boolean) -> Unit,
     onSelectStyleProfile: (StyleProfile) -> Unit,
+    onSelectColdTolerance: (ColdTolerance) -> Unit,
+    onOpenWeatherSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -136,6 +139,60 @@ fun SettingsScreen(
         HorizontalDivider()
 
         Text(
+            text = "Cold Tolerance",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary
+        )
+
+        Column {
+            ColdTolerance.entries.forEach { tolerance ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSelectColdTolerance(tolerance) }
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RadioButton(
+                        selected = preferences.coldTolerance == tolerance,
+                        onClick = { onSelectColdTolerance(tolerance) }
+                    )
+                    Text(
+                        text = tolerance.displayName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(start = 8.dp)
+                    )
+                }
+            }
+        }
+
+        HorizontalDivider()
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onOpenWeatherSettings)
+                .padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Weather Settings (WeatherAPI.com)",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = "API key, saved locations, refresh interval • ${preferences.weatherConnectionStatus.displayName}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        HorizontalDivider()
+
+        Text(
             text = "Application Info",
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.primary
@@ -158,7 +215,7 @@ fun SettingsScreen(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Offline-first: no internet permission, no analytics, no accounts, and no external AI services.",
+                text = "Offline-first: core wardrobe and recommendations run on-device; optional internet access is limited to WeatherAPI.com.",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

@@ -1,39 +1,35 @@
 # Data Model
 
-## Implemented in Phase 1 (Room Schema v2)
+## Implemented in Phase 3 (Room Schema v5)
 
-### Tables (`AttireDatabase` v2, `exportSchema = true`)
+### Phase 1 Tables (Preserved via `MIGRATION_1_2`)
+- `garments`, `garment_photos`, `garment_sets`, `garment_set_members`
 
-- **`garments`** (`GarmentEntity`):
-  - Core fields: `id` (UUID), `categoryCode`, `subtype`, `displayName`, `availabilityCode`, `isFavourite`, `patternCode`, `warmthCode`, `setId`, `createdAtEpochMs`, `updatedAtEpochMs`, `archivedAtEpochMs`.
-  - Colour fields: `primaryColorCode`, `primaryColorSourceCode`, `primaryColorConfirmed`, `primaryColorSampledRgb`, `primaryColorDetectionVersion`, `secondaryColorCode`, `secondaryColorSourceCode`, `secondaryColorConfirmed`, `secondaryColorSampledRgb`.
-  - Optional & status fields (added in `MIGRATION_1_2`): `formalityTagsCsv`, `brand`, `fabricOrTexture`, `seasonTagsCsv`, `fit`, `isWaterproof`, `availabilityUpdatedAtEpochMs`.
-  - Indices: `availabilityCode`, `categoryCode`, `primaryColorCode`, `archivedAtEpochMs`, `setId`.
-- **`garment_photos`** (`GarmentPhotoEntity`):
-  - `id` (UUID), `garmentId` (FK -> `garments.id` `ON DELETE CASCADE`), `relativePath`, `thumbnailRelativePath`, `mimeType`, `widthPx`, `heightPx`, `sha256`, `isPrimary`, `createdAtEpochMs`.
-  - Indices: `garmentId`, `(garmentId, isPrimary)`.
-- **`garment_sets`** (`GarmentSetEntity`):
-  - `id` (UUID), `label`, `typeCode`, `standalonePolicyCode`, `createdAtEpochMs`, `updatedAtEpochMs`.
-- **`garment_set_members`** (`GarmentSetMemberEntity`):
-  - Composite PK `(setId, garmentId)`, FKs to `garment_sets` and `garments` (`ON DELETE CASCADE`), `roleCode`, `isRequired`.
+### Phase 2 Tables (Added via `MIGRATION_2_3`, `exportSchema = true`)
+- **`dress_templates`** (`DressTemplateEntity`):
+  - `id`, `name`, `description`, `version`, `prohibitedCategoriesCsv`, `requiresMatchingSet`, `isBuiltIn`, `isDefault`, `isArchived`, `createdAtEpochMs`, `updatedAtEpochMs`.
+  - Index: `(isArchived, isDefault)`.
+- **`dress_template_slots`** (`DressTemplateSlotEntity`):
+  - Composite PK `(templateId, roleCode)`, FK -> `dress_templates.id` (`ON DELETE CASCADE`), `allowedCategoriesCsv`, `requirementCode`, `requiresMatchingSet`.
+- **`selected_outfits`** (`SelectedOutfitEntity`):
+  - `id`, `localDateIso`, `zoneId`, `segmentCode`, `templateId`, `templateVersion`, `styleProfileCode`, `exposureCode`, `coldToleranceCode`, `weatherTempC`, `weatherIsRainy`, `weatherIsWindy`, `weatherSourceCode`, `sourceCode`, `rulePackVersion`, `isCompliantWithTemplate`, `lockedGarmentIdsCsv`, `excludedGarmentIdsCsv`, `updatedAtEpochMs`.
+  - Unique index: `(localDateIso, segmentCode)`.
+- **`selected_outfit_items`** (`SelectedOutfitItemEntity`):
+  - Composite PK `(selectedOutfitId, roleCode)`, FK -> `selected_outfits.id` (`ON DELETE CASCADE`), `garmentId`, `displayNameSnapshot`, `primaryColorCodeSnapshot`, `categoryCodeSnapshot`.
 
-### Photograph Ownership & Storage
-
-- Managed photos are stored in app-private `files/photos/<garmentId>/<photoId>.jpg` (long edge capped at `1600 px`) and thumbnails in `files/thumbs/<garmentId>/<photoId>.jpg` (`320 px`).
-- EXIF orientation is applied during import and nonessential EXIF metadata (such as location) is stripped by re-encoding.
-- **Duplicate:** Copies photos to independent files for the new garment.
-- **Archive:** Preserves all metadata, photos, and set relationships.
-- **Permanent Delete:** Removes DB records and deletes exclusively owned photo directories.
+### Phase 2.1 Tables & Secure Storage (Added via `MIGRATION_3_4`)
+- **`weather_locations`** (`WeatherLocationEntity`):
+  - `id`, `name`, `region`, `country`, `latitude`, `longitude`, `timezoneId`, `isDefault`, `displayOrder`, `createdAtEpochMs`, `updatedAtEpochMs`.
+- **`weather_cache`** (`WeatherCacheEntity`):
+  - `locationId` (PK, FK -> `weather_locations.id` `ON DELETE CASCADE`), `forecastJson`, `fetchedAtEpochMs`, `observationEpochMs`, `coverageEndEpochMs`, `providerId`, `timezoneId`.
+- **Android Keystore (`AndroidKeystoreApiKeyStore`)**:
+  - AES-256-GCM encrypted WeatherAPI key stored in app-private `filesDir/weather_key.enc` (never in Room, DataStore, or portable backups).
 
 ### Preferences (`AppearancePreferencesRepository`)
+- `theme_mode`, `use_dynamic_color`, `default_style_profile`, `wardrobe_view_mode`
+- **Phase 2 additions:** `cold_tolerance`, `last_template_id`, `last_exposure`, `last_segment`
+- **Phase 2.1 additions:** `auto_weather_enabled`, `weather_refresh_interval_hours`, `weather_connection_status`
 
-- `theme_mode` (`SYSTEM`, `LIGHT`, `DARK`, `AMOLED`)
-- `use_dynamic_color` (`Boolean`)
-- `default_style_profile` (`CONSERVATIVE_FORMAL`, `CLASSIC_FORMAL`, `RELAXED`)
-- `wardrobe_view_mode` (`GRID`, `LIST`)
-
-## Planned Future Tables (Phases 2–4)
-
-- `dress_templates`, `dress_template_slots`, `outfits`, `outfit_items` (Phase 2)
+## Planned Future Tables (Phases 3–4)
 - `wear_records`, `wear_items`, `outfit_feedback`, `planned_outfits` (Phase 3)
-- `weather_snapshots`, `backup_history`, `tombstones` (Phase 4)
+- `backup_history`, `tombstones` (Phase 4)

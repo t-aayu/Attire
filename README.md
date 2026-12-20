@@ -6,8 +6,8 @@ It is designed first for an IAS Officer Trainee at LBSNAA—where daily formal o
 
 ## Current Status
 
-- **Version:** `0.2.0-phase1`
-- **Phase:** Phase 1 — Digital Wardrobe, Colour Detection & Visual Identity
+- **Version:** `0.3.1-phase2.1`
+- **Phase:** Phase 2.1 — WeatherAPI Integration and Weather-Aware Outfit Intelligence
 - **Authoritative Specs:**
   - `Attire_Product_Design_and_Technical_Specification.docx` (v1.1)
   - `Attire_Fashion_Intelligence_and_Compatibility_Rulebook.docx` (v1.0)
@@ -15,14 +15,20 @@ It is designed first for an IAS Officer Trainee at LBSNAA—where daily formal o
 
 ## Implemented Capabilities
 
-- **Phase 0:** Project foundation, pure Kotlin domain models & contracts, DataStore appearance preferences, Compose navigation shell (`Today`, `Wardrobe`, `Planner`, `History`, `Settings`).
-- **Phase 1:**
-  - Adaptive launcher icon (vector foreground/background/monochrome + legacy mipmaps) and Midnight Teal / Frosted Mint / Ivory / Champagne Gold brand theme.
-  - Digital wardrobe with 2-column adaptive photo grid & persisted compact list view, search, multi-criteria filtering, sorting, and multi-select bulk actions.
-  - Unified Add/Edit Garment editor with Quick Capture, Photo Picker & Camera capture (`FileProvider`, zero broad storage/camera permissions), up to 5 app-private photos per garment, and unsaved-changes handling.
-  - On-device colour detection (`ColorAnalyzer` + `AndroidColorDetector`) with 20 broad palette colours + `Other` / `Unknown`, secondary colour suggestions, provisional confidence, and zoomable tap-to-sample.
-  - Matching suits and coordinated garment sets with standalone-wear policy (`LINKED_ONLY` vs `ALLOW_SEPARATE_USE`).
-  - Room database v2 with explicit `MIGRATION_1_2` and schema export.
+- **Phase 0:** Project foundation, pure Kotlin domain models & contracts, DataStore appearance preferences, Compose navigation shell.
+- **Phase 1:** Adaptive launcher icon & Midnight Teal brand theme, digital wardrobe grid/list, Quick Capture, Photo Picker & Camera capture (`FileProvider`), app-private photos, on-device CIELAB colour detection & tap-to-sample, matching suits/sets.
+- **Phase 2:**
+  - Configurable dress code templates (9 built-in templates + custom/clone/archive/restore defaults).
+  - Manual weather context (temperature °C, rain, wind, exposure, and cold tolerance) with weight renormalisation when weather is unavailable.
+  - Pure Kotlin deterministic recommendation engine (`DeterministicRecommendationEngine`, Rulebook v1.0 `R01–R40`, all 3 colour matrices, 3 style profiles).
+  - Today recommendation dashboard with Generate, Regenerate, Lock/Unlock, Swap, Alternatives, Manual Outfit Builder, and persisted daily selection (`SelectedOutfitRepository`).
+  - Room database v3 with explicit `MIGRATION_2_3` and verified `1 -> 2 -> 3` path.
+- **Phase 2.1:**
+  - Optional WeatherAPI.com HTTPS integration (`/v1/forecast.json`, `/v1/search.json`, `/v1/current.json`) with user-supplied API key encrypted via Android Keystore AES-GCM (`AndroidKeystoreApiKeyStore`).
+  - Manual city search (500 ms debounce), manual coordinates, multiple saved locations (suggesting `Mussoorie, Uttarakhand, India` when unconfigured), zero location permissions.
+  - Persistent Room v4 weather cache (`MIGRATION_3_4`), foreground auto-refresh with in-flight deduplication, and `Retry-After` throttling.
+  - Timezone-aware hourly weather aggregation (`HourlyWeatherAggregator`) for Morning / Daytime / Evening / Full Day periods, temperature variability & removable-layer scoring, and rain advisories.
+  - Weather Settings screen, Today weather summary card, `WeatherDetailsSheet`, and manual weather override precedence.
 
 ## Build & Verify
 
@@ -30,4 +36,4 @@ It is designed first for an IAS Officer Trainee at LBSNAA—where daily formal o
 .\gradlew.bat assembleDebug testDebugUnitTest lintDebug connectedDebugAndroidTest --no-daemon
 ```
 
-See [docs/PHASE_TRACKER.md](docs/PHASE_TRACKER.md), [PHASE_1_TEST_REPORT.md](PHASE_1_TEST_REPORT.md), and [PHASE_1_DEVICE_TEST_CHECKLIST.md](PHASE_1_DEVICE_TEST_CHECKLIST.md).
+See [docs/PHASE_TRACKER.md](docs/PHASE_TRACKER.md), [docs/WEATHER_INTEGRATION.md](docs/WEATHER_INTEGRATION.md), [PHASE_2_1_TEST_REPORT.md](PHASE_2_1_TEST_REPORT.md), and [PHASE_2_1_DEVICE_TEST_CHECKLIST.md](PHASE_2_1_DEVICE_TEST_CHECKLIST.md).

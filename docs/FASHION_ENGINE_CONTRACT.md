@@ -1,36 +1,28 @@
-# Fashion Engine Contract (Phase 2 Target)
+# Fashion Engine Implementation (Phase 2)
 
 Derived from `Attire_Fashion_Intelligence_and_Compatibility_Rulebook.docx` (v1.0) and Spec §7–9.
 
 ## Status
 
-- **Phase 0:** Domain contracts defined in `domain/compatibility/RulebookContracts.kt`, `core/model/OutfitModels.kt`, and `core/model/HistoryAndProfileModels.kt`.
-- **Phase 2:** Full rule pack (R01–R40), colour matrices, lazy backtracking generator, and 50 reference fixtures will be implemented.
+- **Phase 2:** Implemented in pure Kotlin (`domain/compatibility` & `domain/outfit`), independent of Android UI, Room, network, and external AI.
+- **Rule Pack:** `attire-core-menswear-formal` v1.0 (`RulebookCatalog`), 40 rules (`R01–R40`), 50 executable reference fixtures (`Rulebook50FixturesTest`).
 
-## Hard Constraints vs Soft Preferences
+## Rule Coverage (`R01–R40`)
 
-- **Hard Constraints (R01–R07):** Availability, template required slots/categories, explicit exclusions, linked suit/set integrity, no duplicate physical garment across simultaneous roles, locked items & pairing blocks, layer compatibility. Never overridden by score.
-- **Soft Preferences (R08–R40):** Colour matrices (jacket–trousers separates, shirt–tie, trousers–shoes), pattern coordination, warmth/weather comfort, wear rotation, personal preference, novelty, diversity.
+| Rule IDs | Responsibility | Implementation |
+|---|---|---|
+| `R01–R07` | Hard constraints (availability, template slots, exclusions, matching sets, duplicate roles, locks/blocks, layer compatibility) | `HardConstraintEvaluator` |
+| `R08, R12–R18, R29–R30` | Light/dark contrast, near-match separates, belt/shoes, neutral foundation, accent limits, tie contrast, sweater harmony | `StyleAndWeatherEvaluator` |
+| `R09–R11` | Jacket–trousers (separates), shirt–tie, trousers–shoes colour matrices | `CompatibilityMatrices` |
+| `R19–R28` | Pattern coordination, style-profile restraint (`CONSERVATIVE_FORMAL`, `CLASSIC_FORMAL`, `RELAXED`) | `StyleAndWeatherEvaluator` |
+| `R31–R33` | Upper-body warmth target (`>24°C`, `16–24°C`, `8–16°C`, `<8°C`), exposure/cold-tolerance shifts, feels-like range & removable-layer variability (`max - min >= 5°C`), rain advisory, missing-weather renormalisation | `StyleAndWeatherEvaluator` & `HourlyWeatherAggregator` |
+| `R34–R36` | Category-based garment rotation (`min(100, 100 * elapsed / interval)`), accessory interval exclusion, and core-fingerprint historical novelty | `HistoryAndPreferenceEvaluator` |
+| `R37–R38` | Bounded local preference learning (favourites, likes, context-aware dislikes, min-evidence colour pairs) & non-penalising Regenerate | `HistoryAndPreferenceEvaluator` & `TodayViewModel` |
+| `R39–R40` | Core-item diversity selection & actionable no-outfit diagnostics | `DeterministicRecommendationEngine` |
 
-## Scoring Weights (`ScoringWeights`)
+## Candidate Generation & Limits
 
-| Component | Default Weight |
-|---|---:|
-| Colour compatibility | 30% |
-| Pattern and stylistic compatibility | 15% |
-| Weather suitability | 20% |
-| Wear rotation | 20% |
-| Personal preferences | 10% |
-| Outfit novelty | 5% |
-
-When weather is unavailable, `ScoringWeights.renormalizeWithoutWeather()` sets weather to `0.0` and renormalises the remaining 5 components proportionally.
-
-## Style Profiles
-
-- `CONSERVATIVE_FORMAL`
-- `CLASSIC_FORMAL` (default)
-- `RELAXED`
-
-## Rule Representation & Testing Strategy
-
-Rules will be represented as strongly typed Kotlin data structures (data-only, no scripting interpreter) keyed by stable IDs (`R01`–`R40`) and rule pack version (`1.0`). The 50 reference outfits in Rulebook §8–10 will be encoded as executable JUnit fixtures in Phase 2.
+- Lazy backtracking (`DeterministicRecommendationEngine`) ordered by mandatory slots first and smallest candidate pool first.
+- Early pruning on duplicate physical garments, blocked pairings, and linked matching-set constraints.
+- Evaluation cap: `maxEvaluatedCandidates = 4,000` and `timeBudgetMs = 1,000 ms` (with cooperative coroutine cancellation in `TodayViewModel`).
+- Returns 1 primary outfit + up to 4 diverse alternatives (filtered by core-role overlap `< 0.85`).

@@ -31,7 +31,12 @@ enum class OutfitSource(val code: String) {
     ENGINE_RECOMMENDED("ENGINE_RECOMMENDED"),
     MANUAL("MANUAL"),
     FAVOURITE("FAVOURITE"),
-    PLANNED("PLANNED")
+    PLANNED("PLANNED");
+
+    companion object {
+        fun fromCode(code: String?): OutfitSource =
+            entries.firstOrNull { it.code == code } ?: ENGINE_RECOMMENDED
+    }
 }
 
 data class OutfitItem(
@@ -64,7 +69,12 @@ data class Outfit(
 enum class SlotRequirement(val code: String) {
     MANDATORY("MANDATORY"),
     OPTIONAL("OPTIONAL"),
-    PROHIBITED("PROHIBITED")
+    PROHIBITED("PROHIBITED");
+
+    companion object {
+        fun fromCode(code: String?): SlotRequirement =
+            entries.firstOrNull { it.code == code } ?: OPTIONAL
+    }
 }
 
 data class DressCodeSlot(
@@ -77,10 +87,26 @@ data class DressCodeSlot(
 data class DressCodeTemplate(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
+    val description: String? = null,
     val version: Int = 1,
     val slots: List<DressCodeSlot>,
+    val prohibitedCategories: Set<GarmentCategory> = emptySet(),
+    val requiresMatchingSet: Boolean = false,
+    val isBuiltIn: Boolean = false,
+    val isDefault: Boolean = false,
     val isArchived: Boolean = false
 )
+
+enum class ColdTolerance(val code: String, val displayName: String, val warmthOffset: Int) {
+    FEEL_COLD_EASILY("FEEL_COLD_EASILY", "I feel cold easily", 1),
+    NORMAL("NORMAL", "Normal", 0),
+    TOLERATE_COLD_WELL("TOLERATE_COLD_WELL", "I tolerate cold well", -1);
+
+    companion object {
+        fun fromCode(code: String?): ColdTolerance =
+            entries.firstOrNull { it.code == code } ?: NORMAL
+    }
+}
 
 enum class TimeSegment(val code: String, val displayName: String) {
     MORNING("MORNING", "Morning"),
@@ -89,30 +115,57 @@ enum class TimeSegment(val code: String, val displayName: String) {
     EVENING("EVENING", "Evening"),
     FORMAL_DINNER("FORMAL_DINNER", "Formal Dinner"),
     OFF_DUTY("OFF_DUTY", "Off Duty"),
-    ALL_DAY("ALL_DAY", "All Day")
+    ALL_DAY("ALL_DAY", "All Day");
+
+    companion object {
+        fun fromCode(code: String?): TimeSegment =
+            entries.firstOrNull { it.code == code } ?: ALL_DAY
+    }
 }
 
 enum class ExposureLevel(val code: String, val displayName: String) {
     MOSTLY_INDOORS("MOSTLY_INDOORS", "Mostly Indoors"),
     MIXED("MIXED", "Mixed Indoor / Outdoor"),
-    PROLONGED_OUTDOORS("PROLONGED_OUTDOORS", "Prolonged Outdoors")
+    PROLONGED_OUTDOORS("PROLONGED_OUTDOORS", "Prolonged Outdoors");
+
+    companion object {
+        fun fromCode(code: String?): ExposureLevel =
+            entries.firstOrNull { it.code == code } ?: MIXED
+    }
 }
 
 enum class WeatherSource(val code: String) {
     MANUAL("MANUAL"),
+    WEATHER_API("WEATHER_API"),
     FETCHED_CACHE("FETCHED_CACHE"),
-    UNAVAILABLE("UNAVAILABLE")
+    UNAVAILABLE("UNAVAILABLE");
+
+    companion object {
+        fun fromCode(code: String?): WeatherSource =
+            entries.firstOrNull { it.code == code } ?: UNAVAILABLE
+    }
 }
 
 data class WeatherContext(
     val effectiveTempC: Double? = null,
     val ambientTempC: Double? = null,
+    val minTempC: Double? = null,
+    val maxTempC: Double? = null,
+    val feelsLikeMinC: Double? = null,
+    val feelsLikeMaxC: Double? = null,
+    val rainChancePct: Int? = null,
+    val windSpeedKph: Double? = null,
+    val conditionText: String? = null,
+    val conditionCode: Int? = null,
     val isRainy: Boolean = false,
     val isWindy: Boolean = false,
     val source: WeatherSource = WeatherSource.UNAVAILABLE,
+    val locationId: String? = null,
     val placeName: String? = null,
     val fetchedAtEpochMs: Long? = null,
-    val isStale: Boolean = false
+    val isStale: Boolean = false,
+    val associatedDateIso: String? = null,
+    val coverageNote: String? = null
 ) {
     val isKnown: Boolean
         get() = source != WeatherSource.UNAVAILABLE && effectiveTempC != null
@@ -125,7 +178,9 @@ data class OutfitContext(
     val templateId: String,
     val styleProfile: StyleProfile = StyleProfile.DEFAULT,
     val exposure: ExposureLevel = ExposureLevel.MIXED,
+    val coldTolerance: ColdTolerance = ColdTolerance.NORMAL,
     val weather: WeatherContext? = null,
     val lockedGarmentIds: Set<String> = emptySet(),
-    val excludedGarmentIds: Set<String> = emptySet()
+    val excludedGarmentIds: Set<String> = emptySet(),
+    val sessionExcludedOutfitFingerprints: Set<String> = emptySet()
 )

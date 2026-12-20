@@ -12,15 +12,24 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         GarmentEntity::class,
         GarmentPhotoEntity::class,
         GarmentSetEntity::class,
-        GarmentSetMemberEntity::class
+        GarmentSetMemberEntity::class,
+        DressTemplateEntity::class,
+        DressTemplateSlotEntity::class,
+        SelectedOutfitEntity::class,
+        SelectedOutfitItemEntity::class,
+        WeatherLocationEntity::class,
+        WeatherCacheEntity::class
     ],
-    version = 2,
+    version = 4,
     exportSchema = true
 )
 abstract class AttireDatabase : RoomDatabase() {
     abstract fun garmentDao(): GarmentDao
     abstract fun garmentPhotoDao(): GarmentPhotoDao
     abstract fun garmentSetDao(): GarmentSetDao
+    abstract fun dressTemplateDao(): DressTemplateDao
+    abstract fun selectedOutfitDao(): SelectedOutfitDao
+    abstract fun weatherDao(): WeatherDao
 
     companion object {
         private const val DATABASE_NAME = "attire_wardrobe.db"
@@ -96,13 +105,130 @@ abstract class AttireDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS dress_templates (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        name TEXT NOT NULL,
+                        description TEXT,
+                        version INTEGER NOT NULL,
+                        prohibitedCategoriesCsv TEXT NOT NULL,
+                        requiresMatchingSet INTEGER NOT NULL,
+                        isBuiltIn INTEGER NOT NULL,
+                        isDefault INTEGER NOT NULL,
+                        isArchived INTEGER NOT NULL,
+                        createdAtEpochMs INTEGER NOT NULL,
+                        updatedAtEpochMs INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_dress_templates_isArchived_isDefault ON dress_templates (isArchived, isDefault)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS dress_template_slots (
+                        templateId TEXT NOT NULL,
+                        roleCode TEXT NOT NULL,
+                        allowedCategoriesCsv TEXT NOT NULL,
+                        requirementCode TEXT NOT NULL,
+                        requiresMatchingSet INTEGER NOT NULL,
+                        PRIMARY KEY(templateId, roleCode),
+                        FOREIGN KEY(templateId) REFERENCES dress_templates(id) ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_dress_template_slots_templateId ON dress_template_slots (templateId)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS selected_outfits (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        localDateIso TEXT NOT NULL,
+                        zoneId TEXT NOT NULL,
+                        segmentCode TEXT NOT NULL,
+                        templateId TEXT NOT NULL,
+                        templateVersion INTEGER NOT NULL,
+                        styleProfileCode TEXT NOT NULL,
+                        exposureCode TEXT NOT NULL,
+                        coldToleranceCode TEXT NOT NULL,
+                        weatherTempC REAL,
+                        weatherIsRainy INTEGER NOT NULL,
+                        weatherIsWindy INTEGER NOT NULL,
+                        weatherSourceCode TEXT NOT NULL,
+                        sourceCode TEXT NOT NULL,
+                        rulePackVersion TEXT NOT NULL,
+                        isCompliantWithTemplate INTEGER NOT NULL,
+                        lockedGarmentIdsCsv TEXT NOT NULL,
+                        excludedGarmentIdsCsv TEXT NOT NULL,
+                        updatedAtEpochMs INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_selected_outfits_localDateIso_segmentCode ON selected_outfits (localDateIso, segmentCode)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS selected_outfit_items (
+                        selectedOutfitId TEXT NOT NULL,
+                        roleCode TEXT NOT NULL,
+                        garmentId TEXT NOT NULL,
+                        displayNameSnapshot TEXT NOT NULL,
+                        primaryColorCodeSnapshot TEXT NOT NULL,
+                        categoryCodeSnapshot TEXT NOT NULL,
+                        PRIMARY KEY(selectedOutfitId, roleCode),
+                        FOREIGN KEY(selectedOutfitId) REFERENCES selected_outfits(id) ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_selected_outfit_items_selectedOutfitId ON selected_outfit_items (selectedOutfitId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_selected_outfit_items_garmentId ON selected_outfit_items (garmentId)")
+            }
+        }
+
+        val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS weather_locations (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        name TEXT NOT NULL,
+                        region TEXT NOT NULL,
+                        country TEXT NOT NULL,
+                        latitude REAL NOT NULL,
+                        longitude REAL NOT NULL,
+                        zoneId TEXT NOT NULL,
+                        isDefault INTEGER NOT NULL,
+                        createdAtEpochMs INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_weather_locations_isDefault ON weather_locations (isDefault)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS weather_cache (
+                        locationId TEXT NOT NULL PRIMARY KEY,
+                        forecastJson TEXT NOT NULL,
+                        fetchedAtEpochMs INTEGER NOT NULL,
+                        observationEpochSec INTEGER NOT NULL,
+                        zoneId TEXT NOT NULL,
+                        FOREIGN KEY(locationId) REFERENCES weather_locations(id) ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_weather_cache_fetchedAtEpochMs ON weather_cache (fetchedAtEpochMs)")
+            }
+        }
+
         fun build(context: Context): AttireDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 AttireDatabase::class.java,
                 DATABASE_NAME
             )
-                .addMigrations(MIGRATION_1_2)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                 .build()
     }
 }
