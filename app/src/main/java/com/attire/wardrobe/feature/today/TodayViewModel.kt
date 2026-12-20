@@ -6,16 +6,28 @@ import androidx.lifecycle.viewModelScope
 import com.attire.wardrobe.core.model.ColdTolerance
 import com.attire.wardrobe.core.model.DressCodeTemplate
 import com.attire.wardrobe.core.model.ExposureLevel
+import com.attire.wardrobe.core.model.FavouriteOutfit
+import com.attire.wardrobe.core.model.FavouriteOutfitItem
+import com.attire.wardrobe.core.model.FeedbackReason
+import com.attire.wardrobe.core.model.FeedbackType
 import com.attire.wardrobe.core.model.Garment
+import com.attire.wardrobe.core.model.GarmentAvailability
 import com.attire.wardrobe.core.model.GarmentSet
 import com.attire.wardrobe.core.model.HourlyWeather
 import com.attire.wardrobe.core.model.Outfit
 import com.attire.wardrobe.core.model.OutfitContext
+import com.attire.wardrobe.core.model.OutfitFeedback
+import com.attire.wardrobe.core.model.OutfitItem
+import com.attire.wardrobe.core.model.OutfitPlan
 import com.attire.wardrobe.core.model.OutfitSlotRole
 import com.attire.wardrobe.core.model.OutfitSource
+import com.attire.wardrobe.core.model.RotationConfig
 import com.attire.wardrobe.core.model.ScoringWeights
 import com.attire.wardrobe.core.model.StyleProfile
 import com.attire.wardrobe.core.model.TimeSegment
+import com.attire.wardrobe.core.model.WearItemSnapshot
+import com.attire.wardrobe.core.model.WearRecord
+import com.attire.wardrobe.core.model.WearRecordSource
 import com.attire.wardrobe.core.model.WeatherCacheFreshness
 import com.attire.wardrobe.core.model.WeatherContext
 import com.attire.wardrobe.core.model.WeatherForecast
@@ -25,13 +37,19 @@ import com.attire.wardrobe.core.preferences.AppearancePreferencesRepository
 import com.attire.wardrobe.data.local.PersistedOutfitSelection
 import com.attire.wardrobe.data.local.PhotoStorageManager
 import com.attire.wardrobe.data.repository.DressTemplateRepository
+import com.attire.wardrobe.data.repository.FavouriteOutfitRepository
+import com.attire.wardrobe.data.repository.FeedbackRepository
 import com.attire.wardrobe.data.repository.GarmentSetRepository
 import com.attire.wardrobe.data.repository.GarmentWithPhotos
+import com.attire.wardrobe.data.repository.LaundryRepository
+import com.attire.wardrobe.data.repository.OutfitPlanRepository
 import com.attire.wardrobe.data.repository.SelectedOutfitRepository
 import com.attire.wardrobe.data.repository.WardrobeRepository
+import com.attire.wardrobe.data.repository.WearHistoryRepository
 import com.attire.wardrobe.data.repository.WeatherFetchResult
 import com.attire.wardrobe.data.repository.WeatherRepository
 import com.attire.wardrobe.domain.compatibility.HardConstraintEvaluator
+import com.attire.wardrobe.domain.compatibility.HistoryAndPreferenceEvaluator
 import com.attire.wardrobe.domain.compatibility.OutfitRecommendationEngine
 import com.attire.wardrobe.domain.compatibility.RankedOutfit
 import com.attire.wardrobe.domain.compatibility.RecommendationRequest
@@ -93,6 +111,16 @@ data class TodayUiState(
     val timedOut: Boolean = false,
     val swapSheetRole: OutfitSlotRole? = null,
     val swapOptions: List<SwapOption> = emptyList(),
+    val wearHistory: List<WearRecord> = emptyList(),
+    val feedbackList: List<OutfitFeedback> = emptyList(),
+    val favouriteOutfits: List<FavouriteOutfit> = emptyList(),
+    val rotationConfig: RotationConfig = RotationConfig(),
+    val preferenceLearningEnabled: Boolean = true,
+    val postWearPromptEnabled: Boolean = true,
+    val confirmedWearRecordsForDate: List<WearRecord> = emptyList(),
+    val upcomingPlansForDate: List<OutfitPlan> = emptyList(),
+    val lastConfirmedWearRecordId: String? = null,
+    val showPostWearForRecord: WearRecord? = null,
     val statusMessage: String? = null
 )
 
@@ -103,6 +131,11 @@ class TodayViewModel(
     private val selectedOutfitRepository: SelectedOutfitRepository,
     private val preferencesRepository: AppearancePreferencesRepository,
     private val weatherRepository: WeatherRepository,
+    private val wearHistoryRepository: WearHistoryRepository,
+    private val favouriteOutfitRepository: FavouriteOutfitRepository,
+    private val feedbackRepository: FeedbackRepository,
+    private val laundryRepository: LaundryRepository,
+    private val outfitPlanRepository: OutfitPlanRepository,
     private val recommendationEngine: OutfitRecommendationEngine,
     private val interactionEngine: OutfitInteractionEngine,
     val photoStorageManager: PhotoStorageManager
@@ -155,6 +188,12 @@ class TodayViewModel(
                     activeLocation = activeLocation,
                     hasApiKey = weatherRepository.hasApiKey(),
                     autoWeatherEnabled = prefs.autoWeatherEnabled,
+                    rotationConfig = RotationConfig(
+                        mode = prefs.rotationMode,
+                        customCategoryIntervalsDays = prefs.customRotationIntervals()
+                    ),
+                    preferenceLearningEnabled = prefs.preferenceLearningEnabled,
+                    postWearPromptEnabled = prefs.postWearPromptEnabled,
                     wardrobeById = garmentMap,
                     sets = sets,
                     activeGarmentCount = garments.size
@@ -162,6 +201,25 @@ class TodayViewModel(
 
                 syncWeatherForCurrentScope(forceRefresh = false)
                 restoreOrRevalidateSavedSelection()
+            }
+        }
+        viewModelScope.launch {
+            combine(
+                wearHistoryRepository.observeRecentRecords(180),
+                feedbackRepository.observeAll(),
+                favouriteOutfitRepository.observeAll(),
+                outfitPlanRepository.observeUpcoming()
+            ) { wear, fb, favs, plans ->
+                Quadruple(wear, fb, favs, plans)
+            }.collect { (wear, fb, favs, plans) ->
+                val state = _uiState.value
+                _uiState.value = state.copy(
+                    wearHistory = wear,
+                    feedbackList = fb,
+                    favouriteOutfits = favs,
+                    confirmedWearRecordsForDate = wear.filter { it.localDateIso == state.selectedDateIso },
+                    upcomingPlansForDate = plans.filter { it.localDateIso == state.selectedDateIso && it.confirmedWearRecordId == null }
+                )
             }
         }
     }
@@ -472,7 +530,12 @@ class TodayViewModel(
                 wardrobe = snapshotState.wardrobeById.values.map { it.garment },
                 garmentSets = snapshotState.sets,
                 template = snapshotState.activeTemplate,
-                context = context
+                context = context,
+                wearHistory = snapshotState.wearHistory,
+                feedback = snapshotState.feedbackList,
+                favouriteOutfits = snapshotState.favouriteOutfits,
+                rotationConfig = snapshotState.rotationConfig,
+                preferenceLearningEnabled = snapshotState.preferenceLearningEnabled
             )
 
             val result: RecommendationResult = withContext(Dispatchers.Default) {
@@ -564,10 +627,20 @@ class TodayViewModel(
 
         assignments[role] = replacement
         val context = buildContext(state)
+        val historySnapshot = HistoryAndPreferenceEvaluator.buildSnapshot(
+            wardrobe = state.wardrobeById.values.map { it.garment },
+            wearHistory = state.wearHistory,
+            feedback = state.feedbackList,
+            favouriteOutfits = state.favouriteOutfits,
+            context = context,
+            rotationConfig = state.rotationConfig,
+            preferenceLearningEnabled = state.preferenceLearningEnabled
+        )
         val eval = StyleAndWeatherEvaluator.evaluate(
             assignments = assignments,
             context = context,
-            weights = ScoringWeights()
+            weights = ScoringWeights(),
+            historySnapshot = historySnapshot
         )
         val updatedOutfit = interactionEngine.buildOutfitFromAssignments(
             assignments = assignments,
@@ -629,6 +702,160 @@ class TodayViewModel(
         }
     }
 
+    fun confirmOutfitAsWorn(
+        outfit: Outfit,
+        dateIso: String = _uiState.value.selectedDateIso,
+        segment: TimeSegment = _uiState.value.segment,
+        occasion: String? = null,
+        notes: String? = null
+    ) {
+        val state = _uiState.value
+        val now = System.currentTimeMillis()
+        val items = outfit.items.map { item ->
+            val garment = state.wardrobeById[item.garmentId]?.garment
+            WearItemSnapshot(
+                garmentId = item.garmentId,
+                role = item.role,
+                category = garment?.category ?: item.role.let { com.attire.wardrobe.core.model.GarmentCategory.OTHER },
+                displayNameSnapshot = garment?.displayName ?: item.displayNameSnapshot,
+                primaryColor = garment?.primaryColor?.color ?: item.primaryColorSnapshot,
+                secondaryColor = garment?.secondaryColor?.color,
+                setIdSnapshot = garment?.setId
+            )
+        }
+        val record = WearRecord(
+            localDateIso = dateIso,
+            zoneId = state.activeLocation?.zoneId ?: ZoneId.systemDefault().id,
+            segment = segment,
+            wornAtEpochMs = now,
+            outfitId = outfit.id,
+            templateId = state.activeTemplate.id,
+            templateNameSnapshot = state.activeTemplate.name,
+            styleProfile = state.styleProfile,
+            occasion = occasion?.trim()?.takeIf { it.isNotEmpty() },
+            notes = notes?.trim()?.takeIf { it.isNotEmpty() },
+            weatherTempC = state.weather?.effectiveTempC,
+            weatherConditionText = state.weather?.conditionText,
+            weatherPlaceName = state.weather?.placeName,
+            source = if (outfit.source == OutfitSource.MANUAL) {
+                WearRecordSource.MANUAL_OUTFIT
+            } else {
+                WearRecordSource.CONFIRMED_RECOMMENDATION
+            },
+            items = items,
+            createdAtEpochMs = now,
+            updatedAtEpochMs = now
+        )
+        viewModelScope.launch {
+            val saved = wearHistoryRepository.saveWearRecord(record, deduplicateIdentical = true)
+            _uiState.value = _uiState.value.copy(
+                lastConfirmedWearRecordId = saved.id,
+                showPostWearForRecord = if (state.postWearPromptEnabled) saved else null,
+                statusMessage = "Marked as worn for $dateIso (${segment.displayName})."
+            )
+        }
+    }
+
+    fun undoLastWearConfirmation() {
+        val id = _uiState.value.lastConfirmedWearRecordId ?: return
+        viewModelScope.launch {
+            wearHistoryRepository.deleteWearRecord(id)
+            _uiState.value = _uiState.value.copy(
+                lastConfirmedWearRecordId = null,
+                showPostWearForRecord = null,
+                statusMessage = "Wear confirmation undone."
+            )
+        }
+    }
+
+    fun dismissPostWearSheet() {
+        _uiState.value = _uiState.value.copy(showPostWearForRecord = null)
+    }
+
+    fun applyPostWearAvailability(
+        garmentIds: List<String>,
+        newAvailability: GarmentAvailability
+    ) {
+        if (garmentIds.isEmpty()) {
+            dismissPostWearSheet()
+            return
+        }
+        viewModelScope.launch {
+            laundryRepository.updateGarmentAvailability(garmentIds, newAvailability)
+            _uiState.value = _uiState.value.copy(
+                showPostWearForRecord = null,
+                statusMessage = "Updated ${garmentIds.size} garment(s) to ${newAvailability.displayName}."
+            )
+        }
+    }
+
+    fun saveDisplayedAsFavouriteOutfit(name: String, notes: String? = null) {
+        val state = _uiState.value
+        val outfit = state.displayedOutfit?.outfit ?: return
+        val now = System.currentTimeMillis()
+        val fav = FavouriteOutfit(
+            name = name.trim().ifEmpty { "${state.activeTemplate.name} Favourite" },
+            templateId = state.activeTemplate.id,
+            notes = notes?.trim()?.takeIf { it.isNotEmpty() },
+            items = outfit.items.map { item ->
+                val garment = state.wardrobeById[item.garmentId]?.garment
+                FavouriteOutfitItem(
+                    garmentId = item.garmentId,
+                    role = item.role,
+                    category = garment?.category ?: com.attire.wardrobe.core.model.GarmentCategory.OTHER,
+                    displayNameSnapshot = garment?.displayName ?: item.displayNameSnapshot,
+                    primaryColor = garment?.primaryColor?.color ?: item.primaryColorSnapshot
+                )
+            },
+            createdAtEpochMs = now,
+            updatedAtEpochMs = now
+        )
+        viewModelScope.launch {
+            favouriteOutfitRepository.save(fav)
+            _uiState.value = _uiState.value.copy(statusMessage = "Saved '${fav.name}' to Favourite Outfits.")
+        }
+    }
+
+    fun recordOutfitFeedback(
+        type: FeedbackType,
+        reason: FeedbackReason? = null,
+        notes: String? = null
+    ) {
+        val state = _uiState.value
+        val outfit = state.displayedOutfit?.outfit ?: return
+        val coreFp = HistoryAndPreferenceEvaluator.coreFingerprintFromItems(
+            outfit.items.map { it.role to it.garmentId }
+        )
+        viewModelScope.launch {
+            feedbackRepository.recordFeedback(
+                OutfitFeedback(
+                    targetKey = coreFp,
+                    type = type,
+                    reason = reason,
+                    contextTemplateId = state.activeTemplate.id,
+                    styleProfile = state.styleProfile,
+                    garmentIds = outfit.items.map { it.garmentId }.distinct(),
+                    notes = notes?.trim()?.takeIf { it.isNotEmpty() },
+                    createdAtEpochMs = System.currentTimeMillis()
+                )
+            )
+            _uiState.value = _uiState.value.copy(
+                statusMessage = if (type == FeedbackType.LIKE) "Saved positive feedback." else "Feedback recorded."
+            )
+        }
+    }
+
+    fun blockGarmentPair(garmentAId: String, garmentBId: String) {
+        viewModelScope.launch {
+            feedbackRepository.blockPairing(garmentAId, garmentBId)
+            _uiState.value = _uiState.value.copy(statusMessage = "Blocked pairing. Regenerate to update outfit.")
+        }
+    }
+
+    fun clearStatusMessage() {
+        _uiState.value = _uiState.value.copy(statusMessage = null)
+    }
+
     private fun buildContext(state: TodayUiState): OutfitContext = OutfitContext(
         localDateIso = state.selectedDateIso,
         zoneId = state.activeLocation?.zoneId ?: ZoneId.systemDefault().id,
@@ -654,6 +881,13 @@ class TodayViewModel(
         }
     }
 
+    private data class Quadruple<A, B, C, D>(
+        val first: A,
+        val second: B,
+        val third: C,
+        val fourth: D
+    )
+
     private data class Quintuple<A, B, C, D, E>(
         val first: A,
         val second: B,
@@ -669,6 +903,11 @@ class TodayViewModel(
         private val selectedOutfitRepository: SelectedOutfitRepository,
         private val preferencesRepository: AppearancePreferencesRepository,
         private val weatherRepository: WeatherRepository,
+        private val wearHistoryRepository: WearHistoryRepository,
+        private val favouriteOutfitRepository: FavouriteOutfitRepository,
+        private val feedbackRepository: FeedbackRepository,
+        private val laundryRepository: LaundryRepository,
+        private val outfitPlanRepository: OutfitPlanRepository,
         private val recommendationEngine: OutfitRecommendationEngine,
         private val interactionEngine: OutfitInteractionEngine,
         private val photoStorageManager: PhotoStorageManager
@@ -683,6 +922,11 @@ class TodayViewModel(
                 selectedOutfitRepository = selectedOutfitRepository,
                 preferencesRepository = preferencesRepository,
                 weatherRepository = weatherRepository,
+                wearHistoryRepository = wearHistoryRepository,
+                favouriteOutfitRepository = favouriteOutfitRepository,
+                feedbackRepository = feedbackRepository,
+                laundryRepository = laundryRepository,
+                outfitPlanRepository = outfitPlanRepository,
                 recommendationEngine = recommendationEngine,
                 interactionEngine = interactionEngine,
                 photoStorageManager = photoStorageManager

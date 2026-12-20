@@ -18,9 +18,17 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SelectedOutfitEntity::class,
         SelectedOutfitItemEntity::class,
         WeatherLocationEntity::class,
-        WeatherCacheEntity::class
+        WeatherCacheEntity::class,
+        WearRecordEntity::class,
+        WearRecordItemEntity::class,
+        FavouriteOutfitEntity::class,
+        FavouriteOutfitItemEntity::class,
+        OutfitFeedbackEntity::class,
+        AvailabilityEventEntity::class,
+        OutfitPlanEntity::class,
+        OutfitPlanItemEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class AttireDatabase : RoomDatabase() {
@@ -30,6 +38,11 @@ abstract class AttireDatabase : RoomDatabase() {
     abstract fun dressTemplateDao(): DressTemplateDao
     abstract fun selectedOutfitDao(): SelectedOutfitDao
     abstract fun weatherDao(): WeatherDao
+    abstract fun wearRecordDao(): WearRecordDao
+    abstract fun favouriteOutfitDao(): FavouriteOutfitDao
+    abstract fun outfitFeedbackDao(): OutfitFeedbackDao
+    abstract fun availabilityEventDao(): AvailabilityEventDao
+    abstract fun outfitPlanDao(): OutfitPlanDao
 
     companion object {
         private const val DATABASE_NAME = "attire_wardrobe.db"
@@ -222,13 +235,172 @@ abstract class AttireDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE garments ADD COLUMN careNotes TEXT")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS wear_records (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        localDateIso TEXT NOT NULL,
+                        zoneId TEXT NOT NULL,
+                        segmentCode TEXT NOT NULL,
+                        wornAtEpochMs INTEGER NOT NULL,
+                        outfitId TEXT,
+                        templateId TEXT,
+                        templateNameSnapshot TEXT,
+                        styleProfileCode TEXT NOT NULL,
+                        occasion TEXT,
+                        notes TEXT,
+                        overrideReason TEXT,
+                        weatherTempC REAL,
+                        weatherConditionText TEXT,
+                        weatherPlaceName TEXT,
+                        sourceCode TEXT NOT NULL,
+                        createdAtEpochMs INTEGER NOT NULL,
+                        updatedAtEpochMs INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_wear_records_localDateIso ON wear_records (localDateIso)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_wear_records_localDateIso_segmentCode ON wear_records (localDateIso, segmentCode)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS wear_record_items (
+                        wearRecordId TEXT NOT NULL,
+                        roleCode TEXT NOT NULL,
+                        garmentId TEXT NOT NULL,
+                        categoryCode TEXT NOT NULL,
+                        displayNameSnapshot TEXT NOT NULL,
+                        primaryColorCode TEXT NOT NULL,
+                        secondaryColorCode TEXT,
+                        setIdSnapshot TEXT,
+                        PRIMARY KEY(wearRecordId, roleCode, garmentId),
+                        FOREIGN KEY(wearRecordId) REFERENCES wear_records(id) ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_wear_record_items_wearRecordId ON wear_record_items (wearRecordId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_wear_record_items_garmentId ON wear_record_items (garmentId)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS favourite_outfits (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        name TEXT NOT NULL,
+                        templateId TEXT,
+                        notes TEXT,
+                        createdAtEpochMs INTEGER NOT NULL,
+                        updatedAtEpochMs INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_favourite_outfits_updatedAtEpochMs ON favourite_outfits (updatedAtEpochMs)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS favourite_outfit_items (
+                        favouriteOutfitId TEXT NOT NULL,
+                        roleCode TEXT NOT NULL,
+                        garmentId TEXT NOT NULL,
+                        categoryCode TEXT NOT NULL,
+                        displayNameSnapshot TEXT NOT NULL,
+                        primaryColorCode TEXT NOT NULL,
+                        PRIMARY KEY(favouriteOutfitId, roleCode, garmentId),
+                        FOREIGN KEY(favouriteOutfitId) REFERENCES favourite_outfits(id) ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_favourite_outfit_items_favouriteOutfitId ON favourite_outfit_items (favouriteOutfitId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_favourite_outfit_items_garmentId ON favourite_outfit_items (garmentId)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS outfit_feedback (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        targetKey TEXT NOT NULL,
+                        typeCode TEXT NOT NULL,
+                        reasonCode TEXT,
+                        contextTemplateId TEXT,
+                        styleProfileCode TEXT,
+                        occasion TEXT,
+                        garmentIdsCsv TEXT NOT NULL,
+                        notes TEXT,
+                        createdAtEpochMs INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_outfit_feedback_typeCode ON outfit_feedback (typeCode)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_outfit_feedback_targetKey ON outfit_feedback (targetKey)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS availability_events (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        garmentId TEXT NOT NULL,
+                        previousAvailabilityCode TEXT NOT NULL,
+                        newAvailabilityCode TEXT NOT NULL,
+                        eventTimestampEpochMs INTEGER NOT NULL,
+                        expectedReturnDateIso TEXT,
+                        actualReturnTimestampEpochMs INTEGER,
+                        notes TEXT,
+                        FOREIGN KEY(garmentId) REFERENCES garments(id) ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_availability_events_garmentId ON availability_events (garmentId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_availability_events_eventTimestampEpochMs ON availability_events (eventTimestampEpochMs)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS outfit_plans (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        localDateIso TEXT NOT NULL,
+                        zoneId TEXT NOT NULL,
+                        segmentCode TEXT NOT NULL,
+                        templateId TEXT NOT NULL,
+                        templateNameSnapshot TEXT,
+                        occasion TEXT,
+                        notes TEXT,
+                        manualWeatherTempC REAL,
+                        manualWeatherIsRainy INTEGER,
+                        manualWeatherIsWindy INTEGER,
+                        confirmedWearRecordId TEXT,
+                        createdAtEpochMs INTEGER NOT NULL,
+                        updatedAtEpochMs INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_outfit_plans_localDateIso ON outfit_plans (localDateIso)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS outfit_plan_items (
+                        planId TEXT NOT NULL,
+                        roleCode TEXT NOT NULL,
+                        garmentId TEXT NOT NULL,
+                        categoryCode TEXT NOT NULL,
+                        displayNameSnapshot TEXT NOT NULL,
+                        primaryColorCode TEXT NOT NULL,
+                        PRIMARY KEY(planId, roleCode, garmentId),
+                        FOREIGN KEY(planId) REFERENCES outfit_plans(id) ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_outfit_plan_items_planId ON outfit_plan_items (planId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_outfit_plan_items_garmentId ON outfit_plan_items (garmentId)")
+            }
+        }
+
         fun build(context: Context): AttireDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 AttireDatabase::class.java,
                 DATABASE_NAME
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                 .build()
     }
 }

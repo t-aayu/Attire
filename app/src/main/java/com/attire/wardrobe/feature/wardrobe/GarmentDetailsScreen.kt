@@ -74,6 +74,7 @@ import com.attire.wardrobe.core.model.GarmentPhoto
 import com.attire.wardrobe.core.model.GarmentSet
 import com.attire.wardrobe.core.model.SetStandalonePolicy
 import com.attire.wardrobe.data.local.PhotoStorageManager
+import com.attire.wardrobe.data.repository.GarmentWearStats
 import com.attire.wardrobe.data.repository.GarmentWithPhotos
 import java.text.DateFormat
 import java.util.Date
@@ -83,6 +84,7 @@ import java.util.Date
 fun GarmentDetailsScreen(
     garmentWithPhotos: GarmentWithPhotos?,
     associatedSet: GarmentSet?,
+    wearStats: GarmentWearStats? = null,
     photoStorageManager: PhotoStorageManager,
     onNavigateBack: () -> Unit,
     onEdit: () -> Unit,
@@ -285,11 +287,55 @@ fun GarmentDetailsScreen(
                 }
             }
 
+            // Wear history & statistics
+            HorizontalDivider()
+            Text("Wear History", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            ElevatedCard(
+                colors = CardDefaults.elevatedCardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                )
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (wearStats == null || wearStats.wearSessionCount == 0) {
+                        Text(
+                            text = "No recorded wear history",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        val lastWornText = when (val days = wearStats.daysSinceLastWear) {
+                            0 -> "Today (${wearStats.lastWornDateIso})"
+                            1 -> "1 day ago (${wearStats.lastWornDateIso})"
+                            null -> wearStats.lastWornDateIso ?: "Unknown"
+                            else -> "$days days ago (${wearStats.lastWornDateIso})"
+                        }
+                        DetailRow("Last worn", lastWornText)
+                        DetailRow("Distinct wear days", "${wearStats.distinctWearDays}")
+                        DetailRow("Recorded sessions", "${wearStats.wearSessionCount}")
+                        if (wearStats.recentRecords.isNotEmpty()) {
+                            Text(
+                                text = "Recent: " + wearStats.recentRecords.take(3).joinToString(" • ") {
+                                    "${it.localDateIso} (${it.segment.displayName})"
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
             // Optional metadata (only non-empty)
             val hasOptional = g.formalityTags.isNotEmpty() ||
                 !g.brand.isNullOrBlank() ||
                 !g.fabricOrTexture.isNullOrBlank() ||
                 g.seasonTags.isNotEmpty() ||
+                !g.careNotes.isNullOrBlank() ||
                 !g.notes.isNullOrBlank() ||
                 associatedSet != null
 
@@ -316,6 +362,7 @@ fun GarmentDetailsScreen(
                             Text("Manage garment sets")
                         }
                     }
+                    g.careNotes?.let { DetailRow("Care", it) }
                     g.notes?.let { DetailRow("Notes", it) }
                 }
             }

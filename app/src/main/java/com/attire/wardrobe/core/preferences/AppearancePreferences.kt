@@ -9,6 +9,8 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.attire.wardrobe.core.model.ColdTolerance
 import com.attire.wardrobe.core.model.ExposureLevel
+import com.attire.wardrobe.core.model.GarmentCategory
+import com.attire.wardrobe.core.model.RotationPreferenceMode
 import com.attire.wardrobe.core.model.StyleProfile
 import com.attire.wardrobe.core.model.TimeSegment
 import com.attire.wardrobe.core.model.WeatherConnectionStatus
@@ -49,8 +51,27 @@ data class AppearancePreferences(
     val lastSegment: TimeSegment = TimeSegment.ALL_DAY,
     val autoWeatherEnabled: Boolean = true,
     val weatherRefreshInterval: WeatherRefreshInterval = WeatherRefreshInterval.DEFAULT,
-    val weatherConnectionStatus: WeatherConnectionStatus = WeatherConnectionStatus.NOT_CONFIGURED
-)
+    val weatherConnectionStatus: WeatherConnectionStatus = WeatherConnectionStatus.NOT_CONFIGURED,
+    val rotationMode: RotationPreferenceMode = RotationPreferenceMode.NORMAL,
+    val customRotationIntervalsCsv: String = "",
+    val preferenceLearningEnabled: Boolean = true,
+    val defaultWearSegment: TimeSegment = TimeSegment.ALL_DAY,
+    val postWearPromptEnabled: Boolean = true
+) {
+    fun customRotationIntervals(): Map<GarmentCategory, Int> {
+        if (customRotationIntervalsCsv.isBlank()) return emptyMap()
+        return customRotationIntervalsCsv.split(",").mapNotNull { entry ->
+            val parts = entry.split(":")
+            if (parts.size == 2) {
+                val cat = GarmentCategory.fromCode(parts[0])
+                val days = parts[1].toIntOrNull()
+                if (days != null && days > 0) cat to days else null
+            } else {
+                null
+            }
+        }.toMap()
+    }
+}
 
 private val Context.appearanceDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "attire_appearance_prefs"
@@ -73,6 +94,11 @@ class AppearancePreferencesRepository(
         val AUTO_WEATHER_ENABLED = booleanPreferencesKey("auto_weather_enabled")
         val WEATHER_REFRESH_INTERVAL = stringPreferencesKey("weather_refresh_interval")
         val WEATHER_CONNECTION_STATUS = stringPreferencesKey("weather_connection_status")
+        val ROTATION_MODE = stringPreferencesKey("rotation_mode")
+        val CUSTOM_ROTATION_INTERVALS = stringPreferencesKey("custom_rotation_intervals")
+        val PREFERENCE_LEARNING_ENABLED = booleanPreferencesKey("preference_learning_enabled")
+        val DEFAULT_WEAR_SEGMENT = stringPreferencesKey("default_wear_segment")
+        val POST_WEAR_PROMPT_ENABLED = booleanPreferencesKey("post_wear_prompt_enabled")
     }
 
     val preferencesFlow: Flow<AppearancePreferences> = dataStore.data.map { prefs ->
@@ -87,7 +113,12 @@ class AppearancePreferencesRepository(
             lastSegment = TimeSegment.fromCode(prefs[Keys.LAST_SEGMENT]),
             autoWeatherEnabled = prefs[Keys.AUTO_WEATHER_ENABLED] ?: true,
             weatherRefreshInterval = WeatherRefreshInterval.fromCode(prefs[Keys.WEATHER_REFRESH_INTERVAL]),
-            weatherConnectionStatus = WeatherConnectionStatus.fromCode(prefs[Keys.WEATHER_CONNECTION_STATUS])
+            weatherConnectionStatus = WeatherConnectionStatus.fromCode(prefs[Keys.WEATHER_CONNECTION_STATUS]),
+            rotationMode = RotationPreferenceMode.fromCode(prefs[Keys.ROTATION_MODE]),
+            customRotationIntervalsCsv = prefs[Keys.CUSTOM_ROTATION_INTERVALS].orEmpty(),
+            preferenceLearningEnabled = prefs[Keys.PREFERENCE_LEARNING_ENABLED] ?: true,
+            defaultWearSegment = TimeSegment.fromCode(prefs[Keys.DEFAULT_WEAR_SEGMENT]),
+            postWearPromptEnabled = prefs[Keys.POST_WEAR_PROMPT_ENABLED] ?: true
         )
     }
 
@@ -148,6 +179,49 @@ class AppearancePreferencesRepository(
     suspend fun setWeatherConnectionStatus(status: WeatherConnectionStatus) {
         dataStore.edit { prefs ->
             prefs[Keys.WEATHER_CONNECTION_STATUS] = status.code
+        }
+    }
+
+    suspend fun setRotationMode(mode: RotationPreferenceMode) {
+        dataStore.edit { prefs ->
+            prefs[Keys.ROTATION_MODE] = mode.code
+        }
+    }
+
+    suspend fun setCustomRotationInterval(category: GarmentCategory, days: Int?) {
+        dataStore.edit { prefs ->
+            val current = prefs[Keys.CUSTOM_ROTATION_INTERVALS].orEmpty()
+                .split(",")
+                .mapNotNull { entry ->
+                    val parts = entry.split(":")
+                    if (parts.size == 2) parts[0] to parts[1] else null
+                }
+                .toMap()
+                .toMutableMap()
+            if (days == null || days <= 0) {
+                current.remove(category.code)
+            } else {
+                current[category.code] = days.toString()
+            }
+            prefs[Keys.CUSTOM_ROTATION_INTERVALS] = current.entries.joinToString(",") { "${it.key}:${it.value}" }
+        }
+    }
+
+    suspend fun setPreferenceLearningEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.PREFERENCE_LEARNING_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setDefaultWearSegment(segment: TimeSegment) {
+        dataStore.edit { prefs ->
+            prefs[Keys.DEFAULT_WEAR_SEGMENT] = segment.code
+        }
+    }
+
+    suspend fun setPostWearPromptEnabled(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.POST_WEAR_PROMPT_ENABLED] = enabled
         }
     }
 }

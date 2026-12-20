@@ -9,9 +9,14 @@ import com.attire.wardrobe.data.local.ApiKeyStore
 import com.attire.wardrobe.data.local.PhotoStorageManager
 import com.attire.wardrobe.data.remote.WeatherApiClient
 import com.attire.wardrobe.data.repository.DressTemplateRepository
+import com.attire.wardrobe.data.repository.FavouriteOutfitRepository
+import com.attire.wardrobe.data.repository.FeedbackRepository
 import com.attire.wardrobe.data.repository.GarmentSetRepository
+import com.attire.wardrobe.data.repository.LaundryRepository
+import com.attire.wardrobe.data.repository.OutfitPlanRepository
 import com.attire.wardrobe.data.repository.SelectedOutfitRepository
 import com.attire.wardrobe.data.repository.WardrobeRepository
+import com.attire.wardrobe.data.repository.WearHistoryRepository
 import com.attire.wardrobe.data.repository.WeatherRepository
 import com.attire.wardrobe.domain.compatibility.DeterministicRecommendationEngine
 import com.attire.wardrobe.domain.compatibility.OutfitRecommendationEngine
@@ -92,6 +97,42 @@ class AppContainer(application: Application) {
             apiKeyStore = weatherApiKeyStore,
             apiClient = weatherApiClient,
             preferencesRepository = appearancePreferencesRepository
+        )
+    }
+
+    val wearHistoryRepository: WearHistoryRepository by lazy {
+        WearHistoryRepository(
+            database = database,
+            wearRecordDao = database.wearRecordDao()
+        )
+    }
+
+    val favouriteOutfitRepository: FavouriteOutfitRepository by lazy {
+        FavouriteOutfitRepository(
+            database = database,
+            dao = database.favouriteOutfitDao()
+        )
+    }
+
+    val feedbackRepository: FeedbackRepository by lazy {
+        FeedbackRepository(
+            dao = database.outfitFeedbackDao(),
+            preferencesRepository = appearancePreferencesRepository
+        )
+    }
+
+    val laundryRepository: LaundryRepository by lazy {
+        LaundryRepository(
+            database = database,
+            garmentDao = database.garmentDao(),
+            availabilityEventDao = database.availabilityEventDao()
+        )
+    }
+
+    val outfitPlanRepository: OutfitPlanRepository by lazy {
+        OutfitPlanRepository(
+            database = database,
+            dao = database.outfitPlanDao()
         )
     }
 }

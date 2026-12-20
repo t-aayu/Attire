@@ -12,18 +12,28 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.attire.wardrobe.BuildConfig
 import com.attire.wardrobe.core.common.AppVersionInfo
 import com.attire.wardrobe.core.model.ColdTolerance
+import com.attire.wardrobe.core.model.OutfitFeedback
+import com.attire.wardrobe.core.model.RotationPreferenceMode
 import com.attire.wardrobe.core.model.StyleProfile
 import com.attire.wardrobe.core.preferences.AppearancePreferences
 import com.attire.wardrobe.core.preferences.ThemeMode
@@ -36,8 +46,18 @@ fun SettingsScreen(
     onSelectStyleProfile: (StyleProfile) -> Unit,
     onSelectColdTolerance: (ColdTolerance) -> Unit,
     onOpenWeatherSettings: () -> Unit,
+    preferenceFeedback: List<OutfitFeedback> = emptyList(),
+    blockedPairings: List<OutfitFeedback> = emptyList(),
+    onSelectRotationMode: (RotationPreferenceMode) -> Unit = {},
+    onTogglePreferenceLearning: (Boolean) -> Unit = {},
+    onTogglePostWearPrompt: (Boolean) -> Unit = {},
+    onDeleteFeedback: (String) -> Unit = {},
+    onResetLearnedPreferences: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    var showFeedbackDialog by remember { mutableStateOf(false) }
+    var showBlocksDialog by remember { mutableStateOf(false) }
+    var showResetConfirm by remember { mutableStateOf(false) }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -193,6 +213,93 @@ fun SettingsScreen(
         HorizontalDivider()
 
         Text(
+            text = "Wardrobe Rotation",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary
+        )
+        Column {
+            RotationPreferenceMode.entries.forEach { mode ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSelectRotationMode(mode) }
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    RadioButton(
+                        selected = preferences.rotationMode == mode,
+                        onClick = { onSelectRotationMode(mode) }
+                    )
+                    Text(
+                        text = mode.displayName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(start = 8.dp)
+                    )
+                }
+            }
+        }
+
+        HorizontalDivider()
+
+        Text(
+            text = "Personalisation & Daily Workflow",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Preference Learning", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    "Adjust recommendations from likes and dislikes",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(
+                checked = preferences.preferenceLearningEnabled,
+                onCheckedChange = onTogglePreferenceLearning
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Post-wear Availability Prompt", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    "Ask whether worn garments should go to laundry",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(
+                checked = preferences.postWearPromptEnabled,
+                onCheckedChange = onTogglePostWearPrompt
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedButton(onClick = { showFeedbackDialog = true }, modifier = Modifier.weight(1f)) {
+                Text("Feedback (${preferenceFeedback.size})")
+            }
+            OutlinedButton(onClick = { showBlocksDialog = true }, modifier = Modifier.weight(1f)) {
+                Text("Blocked (${blockedPairings.size})")
+            }
+        }
+        OutlinedButton(onClick = { showResetConfirm = true }, modifier = Modifier.fillMaxWidth()) {
+            Text("Reset Learned Preferences")
+        }
+
+        HorizontalDivider()
+
+        Text(
             text = "Application Info",
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.primary
@@ -215,10 +322,93 @@ fun SettingsScreen(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Offline-first: core wardrobe and recommendations run on-device; optional internet access is limited to WeatherAPI.com.",
+                text = "Offline-first: core wardrobe, rotation, and recommendations run on-device; optional internet access is limited to WeatherAPI.com.",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+    }
+
+    if (showFeedbackDialog) {
+        AlertDialog(
+            onDismissRequest = { showFeedbackDialog = false },
+            title = { Text("Recorded Outfit Feedback") },
+            text = {
+                if (preferenceFeedback.isEmpty()) {
+                    Text("No feedback recorded yet.")
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        preferenceFeedback.take(15).forEach { fb ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${fb.type.code}${fb.reason?.let { " • ${it.displayName}" }.orEmpty()}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(onClick = { onDeleteFeedback(fb.id) }) { Text("Remove") }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showFeedbackDialog = false }) { Text("Close") }
+            }
+        )
+    }
+
+    if (showBlocksDialog) {
+        AlertDialog(
+            onDismissRequest = { showBlocksDialog = false },
+            title = { Text("Blocked Garment Pairings") },
+            text = {
+                if (blockedPairings.isEmpty()) {
+                    Text("No blocked pairings.")
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        blockedPairings.forEach { fb ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = fb.targetKey,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(onClick = { onDeleteFeedback(fb.id) }) { Text("Unblock") }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showBlocksDialog = false }) { Text("Close") }
+            }
+        )
+    }
+
+    if (showResetConfirm) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirm = false },
+            title = { Text("Reset Learned Preferences?") },
+            text = {
+                Text("This clears liked/disliked outfit feedback. Your wardrobe, wear history, favourite outfits, and explicitly blocked pairings will NOT be deleted.")
+            },
+            confirmButton = {
+                Button(onClick = {
+                    onResetLearnedPreferences()
+                    showResetConfirm = false
+                }) { Text("Reset") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirm = false }) { Text("Cancel") }
+            }
+        )
     }
 }

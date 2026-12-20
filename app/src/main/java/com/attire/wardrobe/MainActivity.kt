@@ -32,11 +32,14 @@ import com.attire.wardrobe.core.design.AttireTheme
 import com.attire.wardrobe.core.navigation.AttireRoutes
 import com.attire.wardrobe.core.navigation.PrimaryDestination
 import com.attire.wardrobe.feature.history.HistoryScreen
+import com.attire.wardrobe.feature.history.HistoryViewModel
 import com.attire.wardrobe.feature.planner.PlannerScreen
+import com.attire.wardrobe.feature.planner.PlannerViewModel
 import com.attire.wardrobe.feature.settings.SettingsScreen
 import com.attire.wardrobe.feature.settings.SettingsViewModel
 import com.attire.wardrobe.feature.settings.WeatherSettingsScreen
 import com.attire.wardrobe.feature.settings.WeatherSettingsViewModel
+import com.attire.wardrobe.feature.today.FavouriteOutfitsScreen
 import com.attire.wardrobe.feature.today.ManualOutfitBuilderScreen
 import com.attire.wardrobe.feature.today.TemplatesScreen
 import com.attire.wardrobe.feature.today.TemplatesViewModel
@@ -47,8 +50,12 @@ import com.attire.wardrobe.feature.wardrobe.GarmentEditorScreen
 import com.attire.wardrobe.feature.wardrobe.GarmentEditorViewModel
 import com.attire.wardrobe.feature.wardrobe.GarmentSetsScreen
 import com.attire.wardrobe.feature.wardrobe.GarmentSetsViewModel
+import com.attire.wardrobe.feature.wardrobe.LaundryScreen
+import com.attire.wardrobe.feature.wardrobe.LaundryViewModel
 import com.attire.wardrobe.feature.wardrobe.WardrobeScreen
 import com.attire.wardrobe.feature.wardrobe.WardrobeViewModel
+import com.attire.wardrobe.data.repository.WearHistoryRepository
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -57,7 +64,10 @@ class MainActivity : ComponentActivity() {
         val container = (application as AttireApplication).container
         setContent {
             val settingsViewModel: SettingsViewModel = viewModel(
-                factory = SettingsViewModel.Factory(container.appearancePreferencesRepository)
+                factory = SettingsViewModel.Factory(
+                    preferencesRepository = container.appearancePreferencesRepository,
+                    feedbackRepository = container.feedbackRepository
+                )
             )
             val preferences by settingsViewModel.preferences.collectAsStateWithLifecycle()
 
@@ -98,6 +108,11 @@ fun AttireShell(
             selectedOutfitRepository = container.selectedOutfitRepository,
             preferencesRepository = container.appearancePreferencesRepository,
             weatherRepository = container.weatherRepository,
+            wearHistoryRepository = container.wearHistoryRepository,
+            favouriteOutfitRepository = container.favouriteOutfitRepository,
+            feedbackRepository = container.feedbackRepository,
+            laundryRepository = container.laundryRepository,
+            outfitPlanRepository = container.outfitPlanRepository,
             recommendationEngine = container.recommendationEngine,
             interactionEngine = container.outfitInteractionEngine,
             photoStorageManager = container.photoStorageManager
@@ -109,6 +124,8 @@ fun AttireShell(
         factory = WardrobeViewModel.Factory(
             wardrobeRepository = container.wardrobeRepository,
             garmentSetRepository = container.garmentSetRepository,
+            wearHistoryRepository = container.wearHistoryRepository,
+            laundryRepository = container.laundryRepository,
             preferencesRepository = container.appearancePreferencesRepository,
             photoStorageManager = container.photoStorageManager
         )
@@ -214,7 +231,24 @@ fun AttireShell(
                     },
                     onOpenTemplates = { navController.navigate(AttireRoutes.TEMPLATES) },
                     onOpenManualBuilder = { navController.navigate(AttireRoutes.MANUAL_BUILDER) },
-                    onOpenWeatherSettings = { navController.navigate(AttireRoutes.WEATHER_SETTINGS) }
+                    onOpenWeatherSettings = { navController.navigate(AttireRoutes.WEATHER_SETTINGS) },
+                    onConfirmAsWorn = todayViewModel::confirmOutfitAsWorn,
+                    onUndoWearConfirmation = todayViewModel::undoLastWearConfirmation,
+                    onApplyPostWearAvailability = todayViewModel::applyPostWearAvailability,
+                    onDismissPostWear = todayViewModel::dismissPostWearSheet,
+                    onSaveFavouriteOutfit = todayViewModel::saveDisplayedAsFavouriteOutfit,
+                    onRecordFeedback = todayViewModel::recordOutfitFeedback,
+                    onBlockPairing = todayViewModel::blockGarmentPair,
+                    onOpenHistory = {
+                        navController.navigate(PrimaryDestination.HISTORY.route) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
+                    },
+                    onOpenFavouriteOutfits = { navController.navigate(AttireRoutes.FAVOURITE_OUTFITS) }
                 )
             }
 
@@ -238,26 +272,77 @@ fun AttireShell(
                     onArchiveGarments = wardrobeViewModel::archiveGarments,
                     onRestoreGarment = wardrobeViewModel::restoreGarment,
                     onDeleteGarments = wardrobeViewModel::deleteGarmentsPermanently,
-                    onOpenSets = { navController.navigate(AttireRoutes.GARMENT_SETS) }
+                    onOpenSets = { navController.navigate(AttireRoutes.GARMENT_SETS) },
+                    onOpenLaundry = { navController.navigate(AttireRoutes.LAUNDRY) }
                 )
             }
 
             composable(PrimaryDestination.PLANNER.route) {
-                PlannerScreen()
+                val plannerVm: PlannerViewModel = viewModel(
+                    factory = PlannerViewModel.Factory(
+                        outfitPlanRepository = container.outfitPlanRepository,
+                        wardrobeRepository = container.wardrobeRepository,
+                        garmentSetRepository = container.garmentSetRepository,
+                        dressTemplateRepository = container.dressTemplateRepository,
+                        laundryRepository = container.laundryRepository,
+                        wearHistoryRepository = container.wearHistoryRepository,
+                        recommendationEngine = container.recommendationEngine
+                    )
+                )
+                val plannerState by plannerVm.uiState.collectAsStateWithLifecycle()
+                PlannerScreen(
+                    uiState = plannerState,
+                    onCreateOrUpdatePlan = plannerVm::createOrUpdatePlan,
+                    onConfirmPlanAsWorn = plannerVm::confirmPlanAsWorn,
+                    onDeletePlan = plannerVm::deletePlan,
+                    onClearStatus = plannerVm::clearStatusMessage
+                )
             }
 
             composable(PrimaryDestination.HISTORY.route) {
-                HistoryScreen()
+                val historyVm: HistoryViewModel = viewModel(
+                    factory = HistoryViewModel.Factory(
+                        wearHistoryRepository = container.wearHistoryRepository,
+                        wardrobeRepository = container.wardrobeRepository,
+                        dressTemplateRepository = container.dressTemplateRepository,
+                        favouriteOutfitRepository = container.favouriteOutfitRepository
+                    )
+                )
+                val historyState by historyVm.uiState.collectAsStateWithLifecycle()
+                HistoryScreen(
+                    uiState = historyState,
+                    photoStorageManager = container.photoStorageManager,
+                    onUpdateFilter = historyVm::updateFilter,
+                    onClearFilters = historyVm::clearFilters,
+                    onSelectMonth = historyVm::selectMonth,
+                    onSelectCalendarDate = historyVm::selectCalendarDate,
+                    onLogWearRecord = historyVm::logWearRecord,
+                    onCopyRecordToDate = historyVm::copyRecordToDate,
+                    onDeleteRecord = historyVm::deleteRecord,
+                    onSaveAsFavourite = historyVm::saveRecordAsFavourite,
+                    onOpenGarmentDetails = { id -> navController.navigate(AttireRoutes.garmentDetails(id)) },
+                    onOpenFavouriteOutfits = { navController.navigate(AttireRoutes.FAVOURITE_OUTFITS) },
+                    onClearStatus = historyVm::clearStatusMessage
+                )
             }
 
             composable(AttireRoutes.SETTINGS) {
+                val preferenceFeedback by settingsViewModel.preferenceFeedback.collectAsStateWithLifecycle()
+                val blockedPairings by settingsViewModel.blockedPairings.collectAsStateWithLifecycle()
                 SettingsScreen(
                     preferences = preferences,
                     onSelectThemeMode = settingsViewModel::setThemeMode,
                     onToggleDynamicColor = settingsViewModel::setUseDynamicColor,
                     onSelectStyleProfile = settingsViewModel::setDefaultStyleProfile,
                     onSelectColdTolerance = settingsViewModel::setColdTolerance,
-                    onOpenWeatherSettings = { navController.navigate(AttireRoutes.WEATHER_SETTINGS) }
+                    onOpenWeatherSettings = { navController.navigate(AttireRoutes.WEATHER_SETTINGS) },
+                    preferenceFeedback = preferenceFeedback,
+                    blockedPairings = blockedPairings,
+                    onSelectRotationMode = settingsViewModel::setRotationMode,
+                    onTogglePreferenceLearning = settingsViewModel::setPreferenceLearningEnabled,
+                    onTogglePostWearPrompt = settingsViewModel::setPostWearPromptEnabled,
+                    onDeleteFeedback = settingsViewModel::deleteFeedback,
+                    onResetLearnedPreferences = settingsViewModel::resetLearnedPreferences
                 )
             }
 
@@ -355,6 +440,12 @@ fun AttireShell(
                 val sets by container.garmentSetRepository
                     .observeAllSets()
                     .collectAsStateWithLifecycle(initialValue = emptyList())
+                val allWearRecords by container.wearHistoryRepository
+                    .observeAllRecords()
+                    .collectAsStateWithLifecycle(initialValue = emptyList())
+                val wearStats = androidx.compose.runtime.remember(garmentId, allWearRecords) {
+                    WearHistoryRepository.computeGarmentStats(garmentId, allWearRecords)
+                }
                 val associatedSet = detailItem?.garment?.setId?.let { sid ->
                     sets.firstOrNull { it.id == sid }
                 }
@@ -362,6 +453,7 @@ fun AttireShell(
                 GarmentDetailsScreen(
                     garmentWithPhotos = detailItem,
                     associatedSet = associatedSet,
+                    wearStats = wearStats,
                     photoStorageManager = container.photoStorageManager,
                     onNavigateBack = { navController.popBackStack() },
                     onEdit = { navController.navigate(AttireRoutes.garmentEdit(garmentId)) },
@@ -396,6 +488,48 @@ fun AttireShell(
                     onNavigateBack = { navController.popBackStack() },
                     onSaveSet = setsVm::saveSet,
                     onDissolveSet = setsVm::dissolveSet
+                )
+            }
+
+            composable(AttireRoutes.LAUNDRY) {
+                val laundryVm: LaundryViewModel = viewModel(
+                    factory = LaundryViewModel.Factory(
+                        wardrobeRepository = container.wardrobeRepository,
+                        laundryRepository = container.laundryRepository
+                    )
+                )
+                val laundryState by laundryVm.uiState.collectAsStateWithLifecycle()
+                LaundryScreen(
+                    uiState = laundryState,
+                    onBack = { navController.popBackStack() },
+                    onOpenGarment = { id -> navController.navigate(AttireRoutes.garmentDetails(id)) },
+                    onToggleSelection = laundryVm::toggleSelection,
+                    onClearSelection = laundryVm::clearSelection,
+                    onSendGarments = laundryVm::sendGarments,
+                    onReturnGarments = laundryVm::returnGarments,
+                    onDeleteEvent = laundryVm::deleteEvent,
+                    onClearStatus = laundryVm::clearStatusMessage
+                )
+            }
+
+            composable(AttireRoutes.FAVOURITE_OUTFITS) {
+                val scope = androidx.compose.runtime.rememberCoroutineScope()
+                FavouriteOutfitsScreen(
+                    favourites = todayUiState.favouriteOutfits,
+                    wardrobeById = todayUiState.wardrobeById,
+                    sets = todayUiState.sets,
+                    activeTemplate = todayUiState.activeTemplate,
+                    onBack = { navController.popBackStack() },
+                    onUseFavourite = { outfit -> todayViewModel.saveManualOutfit(outfit) },
+                    onRenameFavourite = { id, newName ->
+                        scope.launch { container.favouriteOutfitRepository.rename(id, newName) }
+                    },
+                    onDuplicateFavourite = { id ->
+                        scope.launch { container.favouriteOutfitRepository.duplicate(id) }
+                    },
+                    onDeleteFavourite = { id ->
+                        scope.launch { container.favouriteOutfitRepository.delete(id) }
+                    }
                 )
             }
         }

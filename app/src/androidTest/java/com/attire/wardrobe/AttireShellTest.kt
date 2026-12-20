@@ -43,10 +43,10 @@ class AttireShellTest {
         composeRule.onNodeWithText("Your wardrobe is empty").assertIsDisplayed()
 
         composeRule.onNodeWithText("Planner").performClick()
-        composeRule.onNodeWithText("Outfit planner").assertIsDisplayed()
+        composeRule.onNodeWithText("No planned outfits yet").assertIsDisplayed()
 
         composeRule.onNodeWithText("History").performClick()
-        composeRule.onNodeWithText("Wear history").assertIsDisplayed()
+        composeRule.onNodeWithText("No wear history recorded yet").assertIsDisplayed()
 
         composeRule.onNodeWithContentDescription("Settings").performClick()
         composeRule.onNodeWithText("Appearance").assertIsDisplayed()
@@ -120,5 +120,43 @@ class AttireShellTest {
             composeRule.onAllNodesWithText("Mussoorie, Uttarakhand, India").fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText("Mussoorie, Uttarakhand, India").assertIsDisplayed()
+    }
+
+    @Test
+    fun confirmWornOutfitAppearsInHistoryAndLaundryOpens(): Unit = kotlinx.coroutines.runBlocking {
+        val repo = composeRule.activity.application.let { it as AttireApplication }.container.wardrobeRepository
+        val now = System.currentTimeMillis()
+        val seed = listOf(
+            Garment("p3-s1", GarmentCategory.SHIRT, displayName = "White Formal Shirt", primaryColor = ColorSpec(GarmentColor.WHITE, source = ColorSource.MANUAL, isConfirmed = true), pattern = GarmentPattern.SOLID, createdAtEpochMs = now, updatedAtEpochMs = now),
+            Garment("p3-t1", GarmentCategory.TROUSERS, displayName = "Charcoal Trousers", primaryColor = ColorSpec(GarmentColor.DARK_GREY, source = ColorSource.MANUAL, isConfirmed = true), pattern = GarmentPattern.SOLID, createdAtEpochMs = now, updatedAtEpochMs = now),
+            Garment("p3-b1", GarmentCategory.BLAZER, displayName = "Midnight Blazer", primaryColor = ColorSpec(GarmentColor.NAVY, source = ColorSource.MANUAL, isConfirmed = true), pattern = GarmentPattern.SOLID, createdAtEpochMs = now, updatedAtEpochMs = now),
+            Garment("p3-tie1", GarmentCategory.TIE, displayName = "Silk Tie", primaryColor = ColorSpec(GarmentColor.MAROON, source = ColorSource.MANUAL, isConfirmed = true), pattern = GarmentPattern.SOLID, createdAtEpochMs = now, updatedAtEpochMs = now),
+            Garment("p3-sh1", GarmentCategory.SHOES, displayName = "Oxford Shoes", primaryColor = ColorSpec(GarmentColor.BLACK, source = ColorSource.MANUAL, isConfirmed = true), pattern = GarmentPattern.SOLID, createdAtEpochMs = now, updatedAtEpochMs = now)
+        )
+        seed.forEach { repo.saveGarment(it, emptyList()) }
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithText("Generate Outfit").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Generate Outfit").performClick()
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithText("Wore this today").fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Wore this today").performScrollTo().performClick()
+        composeRule.onNodeWithText("Mark as Worn").performClick()
+        composeRule.onNodeWithText("Keep available").performClick()
+
+        composeRule.onNodeWithText("History").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithText("Midnight Blazer", substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onNodeWithText("Planner").performClick()
+        composeRule.onNodeWithText("No planned outfits yet").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Wardrobe").performClick()
+        composeRule.onNodeWithText("Laundry").performClick()
+        composeRule.onNodeWithText("Laundry & Dry Cleaning").assertIsDisplayed()
     }
 }

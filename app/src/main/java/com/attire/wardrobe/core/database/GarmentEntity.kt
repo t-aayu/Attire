@@ -43,6 +43,7 @@ data class GarmentEntity(
     val seasonTagsCsv: String = "",
     val fit: String? = null,
     val isWaterproof: Boolean? = null,
+    val careNotes: String? = null,
     val notes: String?,
     val setId: String?,
     val availabilityUpdatedAtEpochMs: Long? = null,

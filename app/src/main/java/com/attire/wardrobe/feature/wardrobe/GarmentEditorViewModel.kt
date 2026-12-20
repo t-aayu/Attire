@@ -53,6 +53,7 @@ data class GarmentEditorUiState(
     val brand: String = "",
     val fabricOrTexture: String = "",
     val seasonTags: Set<String> = emptySet(),
+    val careNotes: String = "",
     val notes: String = "",
     val setId: String? = null,
     val photos: List<GarmentPhoto> = emptyList(),
@@ -111,6 +112,7 @@ class GarmentEditorViewModel(
                         brand = g.brand.orEmpty(),
                         fabricOrTexture = g.fabricOrTexture.orEmpty(),
                         seasonTags = g.seasonTags,
+                        careNotes = g.careNotes.orEmpty(),
                         notes = g.notes.orEmpty(),
                         setId = g.setId,
                         photos = existing.photos,
@@ -251,6 +253,10 @@ class GarmentEditorViewModel(
             }
             state.copy(seasonTags = next)
         }
+    }
+
+    fun updateCareNotes(care: String) {
+        updateState { it.copy(careNotes = care) }
     }
 
     fun updateNotes(notes: String) {
@@ -443,6 +449,7 @@ class GarmentEditorViewModel(
                 brand = current.brand.trim().ifEmpty { null },
                 fabricOrTexture = current.fabricOrTexture.trim().ifEmpty { null },
                 seasonTags = current.seasonTags,
+                careNotes = current.careNotes.trim().ifEmpty { null },
                 notes = current.notes.trim().ifEmpty { null },
                 setId = current.setId,
                 availabilityUpdatedAtEpochMs = now,

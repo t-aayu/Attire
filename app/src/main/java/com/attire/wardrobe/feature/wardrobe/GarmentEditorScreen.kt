@@ -610,6 +610,29 @@ fun GarmentEditorScreen(
                         }
                     }
 
+                    Text("Care instructions (optional)", style = MaterialTheme.typography.labelLarge)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf("Machine washable", "Dry clean only", "Hand wash", "Requires ironing").forEach { preset ->
+                            FilterChip(
+                                selected = uiState.careNotes == preset,
+                                onClick = {
+                                    viewModel.updateCareNotes(if (uiState.careNotes == preset) "" else preset)
+                                },
+                                label = { Text(preset) }
+                            )
+                        }
+                    }
+                    OutlinedTextField(
+                        value = uiState.careNotes,
+                        onValueChange = viewModel::updateCareNotes,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Care notes (optional)") },
+                        singleLine = true
+                    )
+
                     OutlinedTextField(
                         value = uiState.notes,
                         onValueChange = viewModel::updateNotes,

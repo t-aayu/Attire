@@ -56,6 +56,15 @@ class DeterministicRecommendationEngine(
         }
 
         val slotPools = buildOrderedSlotPools(request, prep)
+        val historySnapshot = HistoryAndPreferenceEvaluator.buildSnapshot(
+            wardrobe = request.wardrobe,
+            wearHistory = request.wearHistory,
+            feedback = request.feedback,
+            favouriteOutfits = request.favouriteOutfits,
+            context = request.context,
+            rotationConfig = request.rotationConfig,
+            preferenceLearningEnabled = request.preferenceLearningEnabled
+        )
         val deadlineNanos = System.nanoTime() + request.timeBudgetMs.coerceAtLeast(50L) * 1_000_000L
 
         val validRanked = ArrayList<RankedOutfit>()
@@ -86,7 +95,8 @@ class DeterministicRecommendationEngine(
                 val eval = StyleAndWeatherEvaluator.evaluate(
                     assignments = currentAssignments,
                     context = request.context,
-                    weights = request.weights
+                    weights = request.weights,
+                    historySnapshot = historySnapshot
                 )
                 val items = currentAssignments.entries.map { (role, garment) ->
                     OutfitItem(

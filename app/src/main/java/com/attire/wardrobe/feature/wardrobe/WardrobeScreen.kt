@@ -42,6 +42,7 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Inventory2
+import androidx.compose.material.icons.outlined.LocalLaundryService
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material.icons.outlined.Style
@@ -116,6 +117,7 @@ fun WardrobeScreen(
     onRestoreGarment: (String) -> Unit,
     onDeleteGarments: (List<String>) -> Unit,
     onOpenSets: () -> Unit,
+    onOpenLaundry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var showSearchBar by remember { mutableStateOf(false) }
@@ -170,7 +172,8 @@ fun WardrobeScreen(
                     },
                     onToggleViewMode = onToggleViewMode,
                     onOpenFilterSheet = { showFilterSheet = true },
-                    onOpenSets = onOpenSets
+                    onOpenSets = onOpenSets,
+                    onOpenLaundry = onOpenLaundry
                 )
             }
 
@@ -493,7 +496,8 @@ private fun WardrobeHeaderControls(
     onToggleSearch: () -> Unit,
     onToggleViewMode: () -> Unit,
     onOpenFilterSheet: () -> Unit,
-    onOpenSets: () -> Unit
+    onOpenSets: () -> Unit,
+    onOpenLaundry: () -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -523,6 +527,18 @@ private fun WardrobeHeaderControls(
         }
 
         Row(verticalAlignment = Alignment.CenterVertically) {
+            AssistChip(
+                onClick = onOpenLaundry,
+                label = { Text("Laundry") },
+                leadingIcon = {
+                    Icon(
+                        Icons.Outlined.LocalLaundryService,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            )
+            Spacer(modifier = Modifier.width(6.dp))
             AssistChip(
                 onClick = onOpenSets,
                 label = { Text("Sets") },

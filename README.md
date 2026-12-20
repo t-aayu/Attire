@@ -6,8 +6,8 @@ It is designed first for an IAS Officer Trainee at LBSNAA—where daily formal o
 
 ## Current Status
 
-- **Version:** `0.3.1-phase2.1`
-- **Phase:** Phase 2.1 — WeatherAPI Integration and Weather-Aware Outfit Intelligence
+- **Version:** `0.4.0-phase3`
+- **Phase:** Phase 3 — Wear History, Wardrobe Rotation, Laundry Management and Personalisation
 - **Authoritative Specs:**
   - `Attire_Product_Design_and_Technical_Specification.docx` (v1.1)
   - `Attire_Fashion_Intelligence_and_Compatibility_Rulebook.docx` (v1.0)

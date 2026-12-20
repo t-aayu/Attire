@@ -1,11 +1,13 @@
 package com.attire.wardrobe.domain.compatibility
 
 import com.attire.wardrobe.core.model.DressCodeTemplate
+import com.attire.wardrobe.core.model.FavouriteOutfit
 import com.attire.wardrobe.core.model.Garment
 import com.attire.wardrobe.core.model.GarmentSet
 import com.attire.wardrobe.core.model.Outfit
 import com.attire.wardrobe.core.model.OutfitContext
 import com.attire.wardrobe.core.model.OutfitFeedback
+import com.attire.wardrobe.core.model.RotationConfig
 import com.attire.wardrobe.core.model.ScoringWeights
 import com.attire.wardrobe.core.model.WearRecord
 
@@ -77,6 +79,9 @@ data class RecommendationRequest(
     val context: OutfitContext,
     val wearHistory: List<WearRecord> = emptyList(),
     val feedback: List<OutfitFeedback> = emptyList(),
+    val favouriteOutfits: List<FavouriteOutfit> = emptyList(),
+    val rotationConfig: RotationConfig = RotationConfig(),
+    val preferenceLearningEnabled: Boolean = true,
     val weights: ScoringWeights = ScoringWeights(),
     val maxAlternatives: Int = 5,
     val timeBudgetMs: Long = 1000L

@@ -4,17 +4,24 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.attire.wardrobe.core.model.ColdTolerance
+import com.attire.wardrobe.core.model.GarmentCategory
+import com.attire.wardrobe.core.model.OutfitFeedback
+import com.attire.wardrobe.core.model.RotationPreferenceMode
 import com.attire.wardrobe.core.model.StyleProfile
+import com.attire.wardrobe.core.model.TimeSegment
 import com.attire.wardrobe.core.preferences.AppearancePreferences
 import com.attire.wardrobe.core.preferences.AppearancePreferencesRepository
 import com.attire.wardrobe.core.preferences.ThemeMode
+import com.attire.wardrobe.data.repository.FeedbackRepository
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class SettingsViewModel(
-    private val preferencesRepository: AppearancePreferencesRepository
+    private val preferencesRepository: AppearancePreferencesRepository,
+    private val feedbackRepository: FeedbackRepository? = null
 ) : ViewModel() {
 
     val preferences: StateFlow<AppearancePreferences> = preferencesRepository.preferencesFlow
@@ -23,6 +30,14 @@ class SettingsViewModel(
             started = SharingStarted.WhileSubscribed(5_000),
             initialValue = AppearancePreferences()
         )
+
+    val preferenceFeedback: StateFlow<List<OutfitFeedback>> =
+        (feedbackRepository?.observePreferenceFeedback() ?: flowOf(emptyList()))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val blockedPairings: StateFlow<List<OutfitFeedback>> =
+        (feedbackRepository?.observeBlockedPairings() ?: flowOf(emptyList()))
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch {
@@ -48,13 +63,56 @@ class SettingsViewModel(
         }
     }
 
+    fun setRotationMode(mode: RotationPreferenceMode) {
+        viewModelScope.launch {
+            preferencesRepository.setRotationMode(mode)
+        }
+    }
+
+    fun setCustomRotationInterval(category: GarmentCategory, days: Int?) {
+        viewModelScope.launch {
+            preferencesRepository.setCustomRotationInterval(category, days)
+        }
+    }
+
+    fun setPreferenceLearningEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setPreferenceLearningEnabled(enabled)
+        }
+    }
+
+    fun setDefaultWearSegment(segment: TimeSegment) {
+        viewModelScope.launch {
+            preferencesRepository.setDefaultWearSegment(segment)
+        }
+    }
+
+    fun setPostWearPromptEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setPostWearPromptEnabled(enabled)
+        }
+    }
+
+    fun deleteFeedback(id: String) {
+        viewModelScope.launch {
+            feedbackRepository?.deleteFeedback(id)
+        }
+    }
+
+    fun resetLearnedPreferences() {
+        viewModelScope.launch {
+            feedbackRepository?.resetLearnedPreferences()
+        }
+    }
+
     class Factory(
-        private val preferencesRepository: AppearancePreferencesRepository
+        private val preferencesRepository: AppearancePreferencesRepository,
+        private val feedbackRepository: FeedbackRepository? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             require(modelClass.isAssignableFrom(SettingsViewModel::class.java))
-            return SettingsViewModel(preferencesRepository) as T
+            return SettingsViewModel(preferencesRepository, feedbackRepository) as T
         }
     }
 }

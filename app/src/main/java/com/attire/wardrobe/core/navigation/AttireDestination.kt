@@ -27,6 +27,8 @@ object AttireRoutes {
     const val TEMPLATES = "dress_templates"
     const val MANUAL_BUILDER = "manual_builder"
     const val WEATHER_SETTINGS = "weather_settings"
+    const val LAUNDRY = "laundry"
+    const val FAVOURITE_OUTFITS = "favourite_outfits"
 
     fun garmentEdit(garmentId: String): String = "garment/edit/$garmentId"
     fun garmentDetails(garmentId: String): String = "garment/details/$garmentId"

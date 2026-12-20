@@ -338,12 +338,81 @@ fun TodayScreen(
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text(
-                    text = msg,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = msg,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (uiState.lastConfirmedWearRecordId != null && msg.startsWith("Marked as worn")) {
+                        TextButton(onClick = onUndoWearConfirmation) {
+                            Text("Undo")
+                        }
+                    }
+                }
+            }
+        }
+
+        if (uiState.confirmedWearRecordsForDate.isNotEmpty()) {
+            ElevatedCard(
+                colors = CardDefaults.elevatedCardColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer
                 )
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = "Outfit worn (${uiState.confirmedWearRecordsForDate.size})",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                    uiState.confirmedWearRecordsForDate.forEach { rec ->
+                        Text(
+                            text = "${rec.segment.displayName}: ${rec.items.joinToString(", ") { it.displayNameSnapshot }}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    TextButton(onClick = onOpenHistory) {
+                        Text("View / Edit in History")
+                    }
+                }
+            }
+        }
+
+        if (uiState.upcomingPlansForDate.isNotEmpty()) {
+            Surface(
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text(
+                        text = "Planned for ${uiState.selectedDateIso}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                    )
+                    uiState.upcomingPlansForDate.forEach { plan ->
+                        Text(
+                            text = "${plan.segment.displayName} • ${plan.templateNameSnapshot ?: plan.templateId}: ${plan.items.joinToString(", ") { it.displayNameSnapshot }}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer
+                        )
+                    }
+                }
             }
         }
 
@@ -530,20 +599,18 @@ fun TodayScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Button(
-                    onClick = onUseThisOutfit,
+                    onClick = { showConfirmWearDialog = true },
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Outlined.CheckCircle, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(if (uiState.isSavedSelection) "Selected" else "Use This Outfit")
+                    Text("Wore this today")
                 }
                 OutlinedButton(
-                    onClick = { onGenerateOutfit(true) },
+                    onClick = onUseThisOutfit,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Regenerate")
+                    Text(if (uiState.isSavedSelection) "Selected" else "Use This Outfit")
                 }
             }
 
@@ -552,6 +619,14 @@ fun TodayScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OutlinedButton(
+                    onClick = { onGenerateOutfit(true) },
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Regenerate")
+                }
+                OutlinedButton(
                     onClick = onOpenManualBuilder,
                     modifier = Modifier.weight(1f)
                 ) {
@@ -559,6 +634,45 @@ fun TodayScreen(
                     Spacer(Modifier.width(6.dp))
                     Text("Build Manually")
                 }
+            }
+
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                AssistChip(
+                    onClick = { onRecordFeedback(FeedbackType.LIKE, null, null) },
+                    label = { Text("Like") },
+                    leadingIcon = { Icon(Icons.Outlined.ThumbUp, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                )
+                AssistChip(
+                    onClick = { showDislikeDialog = true },
+                    label = { Text("Dislike") },
+                    leadingIcon = { Icon(Icons.Outlined.ThumbDown, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                )
+                AssistChip(
+                    onClick = { showSaveFavDialog = true },
+                    label = { Text("Save Favourite") },
+                    leadingIcon = { Icon(Icons.Outlined.FavoriteBorder, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                )
+                AssistChip(
+                    onClick = onOpenFavouriteOutfits,
+                    label = { Text("Favourites") }
+                )
+                if (outfit.outfit.items.size >= 2) {
+                    AssistChip(
+                        onClick = { showBlockPairDialog = true },
+                        label = { Text("Block Pair") },
+                        leadingIcon = { Icon(Icons.Outlined.Block, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 if (uiState.lockedGarmentIds.isNotEmpty() || uiState.excludedGarmentIds.isNotEmpty()) {
                     OutlinedButton(
                         onClick = onClearLocksAndExclusions,
@@ -793,6 +907,59 @@ fun TodayScreen(
                 TextButton(onClick = { pendingLinkedSwap = null }) {
                     Text("Cancel")
                 }
+            }
+        )
+    }
+
+    if (showConfirmWearDialog && uiState.displayedOutfit != null) {
+        ConfirmWearDialog(
+            outfit = uiState.displayedOutfit.outfit,
+            initialDateIso = uiState.selectedDateIso,
+            initialSegment = uiState.segment,
+            onDismiss = { showConfirmWearDialog = false },
+            onConfirm = { dateIso, seg, occasion, notes ->
+                onConfirmAsWorn(uiState.displayedOutfit.outfit, dateIso, seg, occasion, notes)
+                showConfirmWearDialog = false
+            }
+        )
+    }
+
+    uiState.showPostWearForRecord?.let { record ->
+        PostWearAvailabilityDialog(
+            record = record,
+            onDismiss = onDismissPostWear,
+            onApply = onApplyPostWearAvailability
+        )
+    }
+
+    if (showSaveFavDialog) {
+        SaveFavouriteOutfitDialog(
+            defaultName = "${uiState.activeTemplate.name} Outfit",
+            onDismiss = { showSaveFavDialog = false },
+            onSave = { name, notes ->
+                onSaveFavouriteOutfit(name, notes)
+                showSaveFavDialog = false
+            }
+        )
+    }
+
+    if (showDislikeDialog) {
+        DislikeFeedbackDialog(
+            onDismiss = { showDislikeDialog = false },
+            onConfirm = { reason, notes ->
+                onRecordFeedback(FeedbackType.DISLIKE, reason, notes)
+                showDislikeDialog = false
+            }
+        )
+    }
+
+    if (showBlockPairDialog && uiState.displayedOutfit != null) {
+        BlockPairingDialog(
+            items = uiState.displayedOutfit.outfit.items,
+            onDismiss = { showBlockPairDialog = false },
+            onBlock = { a, b ->
+                onBlockPairing(a, b)
+                showBlockPairDialog = false
             }
         )
     }

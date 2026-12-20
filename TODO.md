@@ -19,7 +19,15 @@
 - [x] `WeatherSettingsScreen`, `WeatherDetailsSheet`, and Today weather override/period wiring
 - [x] `PHASE_2_1_DEVICE_TEST_CHECKLIST.md` & `PHASE_2_1_TEST_REPORT.md`
 
-## Phase 3 (Awaiting Owner Approval)
+## Phase 3
+- [x] Wear confirmation ("Wore this today"), undo, post-wear availability prompt, and duplicate confirmation prevention
+- [x] Room v5 schema (`wear_records`, `wear_record_items`, `favourite_outfits`, `favourite_outfit_items`, `outfit_feedback`, `availability_events`, `outfit_plans`, `outfit_plan_items`) + `MIGRATION_4_5`
+- [x] History timeline & calendar, manual/backdated wear logging, Garment Details wear stats, and Wardrobe wear-based sorting
+- [x] Pure Kotlin rotation (`R34–R35`), historical novelty (`R36`), bounded preference learning (`R37`), and explicit pairing blocks
+- [x] Dedicated Laundry & Dry Cleaning screen, Favourite Outfits screen, and date-specific Outfit Planner
+- [x] `PHASE_3_DEVICE_TEST_CHECKLIST.md` & `PHASE_3_TEST_REPORT.md`
+
+## Phase 4 (Awaiting Owner Approval)
 - [ ] Confirm wear & wear history (F17–F18)
 - [ ] Outfit feedback & bounded preference learning (F20)
 - [ ] Laundry tracking & wear rotation activation (F21–F22)

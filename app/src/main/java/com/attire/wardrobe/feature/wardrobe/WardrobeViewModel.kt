@@ -15,7 +15,9 @@ import com.attire.wardrobe.core.preferences.WardrobeViewMode
 import com.attire.wardrobe.data.local.PhotoStorageManager
 import com.attire.wardrobe.data.repository.GarmentSetRepository
 import com.attire.wardrobe.data.repository.GarmentWithPhotos
+import com.attire.wardrobe.data.repository.LaundryRepository
 import com.attire.wardrobe.data.repository.WardrobeRepository
+import com.attire.wardrobe.data.repository.WearHistoryRepository
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -28,7 +30,11 @@ enum class WardrobeSortOrder(val label: String) {
     RECENTLY_MODIFIED("Recently modified"),
     NAME("Name"),
     CATEGORY("Category"),
-    COLOUR("Colour")
+    COLOUR("Colour"),
+    LEAST_RECENTLY_WORN("Least recently worn"),
+    MOST_RECENTLY_WORN("Most recently worn"),
+    MOST_FREQUENTLY_WORN("Most frequently worn"),
+    LEAST_FREQUENTLY_WORN("Least frequently worn")
 }
 
 data class WardrobeFilterState(
@@ -70,6 +76,8 @@ data class WardrobeUiState(
 class WardrobeViewModel(
     private val wardrobeRepository: WardrobeRepository,
     private val garmentSetRepository: GarmentSetRepository,
+    private val wearHistoryRepository: WearHistoryRepository,
+    private val laundryRepository: LaundryRepository,
     private val preferencesRepository: AppearancePreferencesRepository,
     val photoStorageManager: PhotoStorageManager
 ) : ViewModel() {
@@ -81,6 +89,7 @@ class WardrobeViewModel(
         wardrobeRepository.observeActiveGarmentsWithPhotos(),
         wardrobeRepository.observeArchivedGarmentsWithPhotos(),
         garmentSetRepository.observeAllSets(),
+        wearHistoryRepository.observeAllRecords(),
         preferencesRepository.preferencesFlow,
         filterState,
         selectedIds
@@ -91,14 +100,16 @@ class WardrobeViewModel(
         val archived = values[1] as List<GarmentWithPhotos>
         @Suppress("UNCHECKED_CAST")
         val sets = values[2] as List<GarmentSet>
-        val prefs = values[3] as com.attire.wardrobe.core.preferences.AppearancePreferences
-        val filter = values[4] as WardrobeFilterState
         @Suppress("UNCHECKED_CAST")
-        val selected = values[5] as Set<String>
+        val wearRecords = values[3] as List<com.attire.wardrobe.core.model.WearRecord>
+        val prefs = values[4] as com.attire.wardrobe.core.preferences.AppearancePreferences
+        val filter = values[5] as WardrobeFilterState
+        @Suppress("UNCHECKED_CAST")
+        val selected = values[6] as Set<String>
 
         val setNamesById = sets.associate { it.id to it.label }
         val baseList = if (filter.showArchived) archived else active
-        val filtered = applyFilterAndSort(baseList, filter, setNamesById)
+        val filtered = applyFilterAndSort(baseList, filter, setNamesById, wearRecords)
 
         WardrobeUiState(
             items = filtered,
@@ -159,7 +170,7 @@ class WardrobeViewModel(
 
     fun updateAvailability(ids: List<String>, availability: GarmentAvailability) {
         viewModelScope.launch {
-            wardrobeRepository.updateAvailability(ids, availability)
+            laundryRepository.updateGarmentAvailability(ids, availability)
             clearSelection()
         }
     }
@@ -193,7 +204,8 @@ class WardrobeViewModel(
     private fun applyFilterAndSort(
         source: List<GarmentWithPhotos>,
         filter: WardrobeFilterState,
-        setNamesById: Map<String, String>
+        setNamesById: Map<String, String>,
+        wearRecords: List<com.attire.wardrobe.core.model.WearRecord>
     ): List<GarmentWithPhotos> {
         val query = filter.searchQuery.trim().lowercase()
         val filtered = source.filter { entry ->
@@ -239,12 +251,65 @@ class WardrobeViewModel(
                 filtered.sortedWith(
                     compareBy({ it.garment.primaryColor.color.displayName }, { it.garment.displayName.lowercase() })
                 )
+            WardrobeSortOrder.LEAST_RECENTLY_WORN -> {
+                val lastWornMap = buildLastWornDateMap(wearRecords)
+                filtered.sortedWith(
+                    compareBy<GarmentWithPhotos> { lastWornMap[it.garment.id] ?: "" }
+                        .thenBy { it.garment.displayName.lowercase() }
+                )
+            }
+            WardrobeSortOrder.MOST_RECENTLY_WORN -> {
+                val lastWornMap = buildLastWornDateMap(wearRecords)
+                filtered.sortedWith(
+                    compareByDescending<GarmentWithPhotos> { lastWornMap[it.garment.id] ?: "" }
+                        .thenBy { it.garment.displayName.lowercase() }
+                )
+            }
+            WardrobeSortOrder.MOST_FREQUENTLY_WORN -> {
+                val freqMap = buildWearCountMap(wearRecords)
+                filtered.sortedWith(
+                    compareByDescending<GarmentWithPhotos> { freqMap[it.garment.id] ?: 0 }
+                        .thenBy { it.garment.displayName.lowercase() }
+                )
+            }
+            WardrobeSortOrder.LEAST_FREQUENTLY_WORN -> {
+                val freqMap = buildWearCountMap(wearRecords)
+                filtered.sortedWith(
+                    compareBy<GarmentWithPhotos> { freqMap[it.garment.id] ?: 0 }
+                        .thenBy { it.garment.displayName.lowercase() }
+                )
+            }
         }
+    }
+
+    private fun buildLastWornDateMap(records: List<com.attire.wardrobe.core.model.WearRecord>): Map<String, String> {
+        val map = HashMap<String, String>()
+        for (rec in records) {
+            for (item in rec.items) {
+                val existing = map[item.garmentId]
+                if (existing == null || rec.localDateIso > existing) {
+                    map[item.garmentId] = rec.localDateIso
+                }
+            }
+        }
+        return map
+    }
+
+    private fun buildWearCountMap(records: List<com.attire.wardrobe.core.model.WearRecord>): Map<String, Int> {
+        val map = HashMap<String, MutableSet<String>>()
+        for (rec in records) {
+            for (item in rec.items) {
+                map.getOrPut(item.garmentId) { mutableSetOf() }.add(rec.localDateIso)
+            }
+        }
+        return map.mapValues { it.value.size }
     }
 
     class Factory(
         private val wardrobeRepository: WardrobeRepository,
         private val garmentSetRepository: GarmentSetRepository,
+        private val wearHistoryRepository: WearHistoryRepository,
+        private val laundryRepository: LaundryRepository,
         private val preferencesRepository: AppearancePreferencesRepository,
         private val photoStorageManager: PhotoStorageManager
     ) : ViewModelProvider.Factory {
@@ -254,6 +319,8 @@ class WardrobeViewModel(
             return WardrobeViewModel(
                 wardrobeRepository = wardrobeRepository,
                 garmentSetRepository = garmentSetRepository,
+                wearHistoryRepository = wearHistoryRepository,
+                laundryRepository = laundryRepository,
                 preferencesRepository = preferencesRepository,
                 photoStorageManager = photoStorageManager
             ) as T

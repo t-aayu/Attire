@@ -23,6 +23,7 @@ data class Garment(
     val seasonTags: Set<String> = emptySet(),
     val fit: String? = null,
     val isWaterproof: Boolean? = null,
+    val careNotes: String? = null,
     val notes: String? = null,
     val setId: String? = null,
     val availabilityUpdatedAtEpochMs: Long? = null,

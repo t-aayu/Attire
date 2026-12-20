@@ -34,7 +34,8 @@ object StyleAndWeatherEvaluator {
     fun evaluate(
         assignments: Map<OutfitSlotRole, Garment>,
         context: OutfitContext,
-        weights: ScoringWeights
+        weights: ScoringWeights,
+        historySnapshot: HistoryAndPreferenceEvaluator.HistorySnapshot? = null
     ): EvaluationOutput {
         val explanations = mutableListOf<String>()
         val warnings = mutableListOf<String>()
@@ -331,13 +332,24 @@ object StyleAndWeatherEvaluator {
         weatherEvaluation.warning?.let { warnings += it }
         triggered += weatherEvaluation.triggeredRules
 
-        // --- 4. Rotation & Novelty (Phase 3 history unavailable -> neutral 50.0) ---
-        val rotationScore = 50.0
-        val noveltyScore = 50.0
-
-        // --- 5. Preference (R37-R38: bounded favourite bonus) ---
-        val favCount = assignments.values.count { it.isFavourite }
-        val preferenceScore = (50.0 + (favCount * 10.0).coerceAtMost(25.0)).coerceIn(0.0, 100.0)
+        // --- 4 & 5. Rotation, Novelty & Personal Preferences (R34-R38) ---
+        val historyEval = if (historySnapshot != null) {
+            HistoryAndPreferenceEvaluator.evaluate(assignments, historySnapshot)
+        } else {
+            val favCount = assignments.values.count { it.isFavourite }
+            HistoryAndPreferenceEvaluator.HistoryEvaluationResult(
+                rotationScore = 50.0,
+                noveltyScore = 50.0,
+                preferenceScore = (50.0 + (favCount * 10.0).coerceAtMost(25.0)).coerceIn(0.0, 100.0),
+                explanations = emptyList(),
+                triggeredRules = emptyList()
+            )
+        }
+        val rotationScore = historyEval.rotationScore
+        val noveltyScore = historyEval.noveltyScore
+        val preferenceScore = historyEval.preferenceScore
+        explanations += historyEval.explanations
+        triggered += historyEval.triggeredRules
 
         val effectiveWeights = if (weatherEvaluation.score != null) {
             weights
