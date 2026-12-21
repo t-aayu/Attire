@@ -82,6 +82,7 @@ data class RecommendationRequest(
     val favouriteOutfits: List<FavouriteOutfit> = emptyList(),
     val rotationConfig: RotationConfig = RotationConfig(),
     val preferenceLearningEnabled: Boolean = true,
+    val ruleCustomization: RuleCustomizationState = RuleCustomizationState(),
     val weights: ScoringWeights = ScoringWeights(),
     val maxAlternatives: Int = 5,
     val timeBudgetMs: Long = 1000L

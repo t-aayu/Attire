@@ -22,8 +22,8 @@ android {
         applicationId = "com.attire.wardrobe"
         minSdk = 29
         targetSdk = 36
-        versionCode = 6
-        versionName = "0.5.0-phase4"
+        versionCode = 7
+        versionName = "0.6.0-phase5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

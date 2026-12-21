@@ -10,6 +10,9 @@ import com.attire.wardrobe.core.common.AppVersionInfo
 import com.attire.wardrobe.core.database.AttireDatabase
 import com.attire.wardrobe.core.database.AvailabilityEventEntity
 import com.attire.wardrobe.core.database.BackupHistoryEntity
+import com.attire.wardrobe.core.database.CompatibilityMatrixOverrideEntity
+import com.attire.wardrobe.core.database.DressScheduleEntity
+import com.attire.wardrobe.core.database.DressScheduleEntryEntity
 import com.attire.wardrobe.core.database.DressTemplateEntity
 import com.attire.wardrobe.core.database.DressTemplateSlotEntity
 import com.attire.wardrobe.core.database.FavouriteOutfitEntity
@@ -18,11 +21,17 @@ import com.attire.wardrobe.core.database.GarmentEntity
 import com.attire.wardrobe.core.database.GarmentPhotoEntity
 import com.attire.wardrobe.core.database.GarmentSetEntity
 import com.attire.wardrobe.core.database.GarmentSetMemberEntity
+import com.attire.wardrobe.core.database.ImportSourceRecordEntity
+import com.attire.wardrobe.core.database.ImportedRulePackEntity
 import com.attire.wardrobe.core.database.OutfitFeedbackEntity
 import com.attire.wardrobe.core.database.OutfitPlanEntity
 import com.attire.wardrobe.core.database.OutfitPlanItemEntity
+import com.attire.wardrobe.core.database.PackingItemEntity
+import com.attire.wardrobe.core.database.RulePreferenceOverrideEntity
 import com.attire.wardrobe.core.database.SelectedOutfitEntity
 import com.attire.wardrobe.core.database.SelectedOutfitItemEntity
+import com.attire.wardrobe.core.database.TripActivityEntity
+import com.attire.wardrobe.core.database.TripEntity
 import com.attire.wardrobe.core.database.WearRecordEntity
 import com.attire.wardrobe.core.database.WearRecordItemEntity
 import com.attire.wardrobe.core.database.WeatherLocationEntity
@@ -447,7 +456,8 @@ class BackupArchiveManager(
             "feedback.json" to json.encodeToString(snapshot.feedback).toByteArray(Charsets.UTF_8),
             "availability_events.json" to json.encodeToString(snapshot.events).toByteArray(Charsets.UTF_8),
             "weather_locations.json" to json.encodeToString(snapshot.locations).toByteArray(Charsets.UTF_8),
-            "settings.json" to json.encodeToString(snapshot.settings).toByteArray(Charsets.UTF_8)
+            "settings.json" to json.encodeToString(snapshot.settings).toByteArray(Charsets.UTF_8),
+            "phase5.json" to json.encodeToString(snapshot.phase5).toByteArray(Charsets.UTF_8)
         )
 
         jsonEntries.forEach { (name, bytes) -> fileHashes[name] = sha256(bytes) }
@@ -456,7 +466,7 @@ class BackupArchiveManager(
         val manifest = BackupManifest(
             formatVersion = BackupManifest.CURRENT_FORMAT_VERSION,
             appVersion = BuildConfig.VERSION_NAME,
-            dbSchemaVersion = 6,
+            dbSchemaVersion = 7,
             rulePackVersion = AppVersionInfo.RULEBOOK_VERSION,
             createdAtEpochMs = now,
             isEncrypted = encrypt,
@@ -471,7 +481,11 @@ class BackupArchiveManager(
                 favouriteOutfits = snapshot.favourites.size,
                 feedback = snapshot.feedback.size,
                 availabilityEvents = snapshot.events.size,
-                weatherLocations = snapshot.locations.size
+                weatherLocations = snapshot.locations.size,
+                dressSchedules = snapshot.phase5.dressSchedules.size,
+                trips = snapshot.phase5.trips.size,
+                packingItems = snapshot.phase5.packingItems.size,
+                ruleOverrides = snapshot.phase5.ruleOverrides.size + snapshot.phase5.matrixOverrides.size
             ),
             fileSha256 = fileHashes
         )
@@ -574,6 +588,7 @@ class BackupArchiveManager(
         val events: List<BackupAvailabilityEvent>,
         val locations: List<BackupWeatherLocation>,
         val settings: BackupSettingsPayload,
+        val phase5: BackupPhase5Payload,
         val photoBytes: Map<String, ByteArray>
     )
 
@@ -706,6 +721,9 @@ class BackupArchiveManager(
                     events = json.decodeFromString(entries["availability_events.json"]!!.toString(Charsets.UTF_8)),
                     locations = json.decodeFromString(entries["weather_locations.json"]!!.toString(Charsets.UTF_8)),
                     settings = json.decodeFromString(entries["settings.json"]!!.toString(Charsets.UTF_8)),
+                    phase5 = entries["phase5.json"]?.let {
+                        json.decodeFromString<BackupPhase5Payload>(it.toString(Charsets.UTF_8))
+                    } ?: BackupPhase5Payload(),
                     photoBytes = photos
                 )
             )
@@ -847,6 +865,15 @@ class BackupArchiveManager(
         sqlDb.execSQL("DELETE FROM favourite_outfits")
         sqlDb.execSQL("DELETE FROM wear_record_items")
         sqlDb.execSQL("DELETE FROM wear_records")
+        sqlDb.execSQL("DELETE FROM packing_items")
+        sqlDb.execSQL("DELETE FROM trip_activities")
+        sqlDb.execSQL("DELETE FROM trips")
+        sqlDb.execSQL("DELETE FROM dress_schedule_entries")
+        sqlDb.execSQL("DELETE FROM dress_schedules")
+        sqlDb.execSQL("DELETE FROM rule_preference_overrides")
+        sqlDb.execSQL("DELETE FROM compatibility_matrix_overrides")
+        sqlDb.execSQL("DELETE FROM imported_rule_packs")
+        sqlDb.execSQL("DELETE FROM import_source_records")
         sqlDb.execSQL("DELETE FROM selected_outfit_items")
         sqlDb.execSQL("DELETE FROM selected_outfits")
         sqlDb.execSQL("DELETE FROM dress_template_slots")
@@ -889,6 +916,26 @@ class BackupArchiveManager(
         parsed.feedback.forEach { database.outfitFeedbackDao().upsert(it.toEntity()) }
         parsed.events.forEach { database.availabilityEventDao().upsert(it.toEntity()) }
         parsed.locations.forEach { database.weatherDao().upsertLocation(it.toEntity()) }
+
+        parsed.phase5.dressSchedules.forEach { s ->
+            database.dressScheduleDao().upsertSchedule(s.toEntity())
+            if (s.entries.isNotEmpty()) database.dressScheduleDao().insertEntries(s.entries.map { it.toEntity() })
+        }
+        parsed.phase5.trips.forEach { database.tripDao().upsertTrip(it.toEntity()) }
+        if (parsed.phase5.tripActivities.isNotEmpty()) {
+            database.tripDao().insertActivities(parsed.phase5.tripActivities.map { it.toEntity() })
+        }
+        if (parsed.phase5.packingItems.isNotEmpty()) {
+            database.tripDao().upsertPackingItems(parsed.phase5.packingItems.map { it.toEntity() })
+        }
+        if (parsed.phase5.ruleOverrides.isNotEmpty()) {
+            database.ruleCustomizationDao().upsertRuleOverrides(parsed.phase5.ruleOverrides.map { it.toEntity() })
+        }
+        if (parsed.phase5.matrixOverrides.isNotEmpty()) {
+            database.ruleCustomizationDao().upsertMatrixOverrides(parsed.phase5.matrixOverrides.map { it.toEntity() })
+        }
+        parsed.phase5.importedRulePacks.forEach { database.ruleCustomizationDao().upsertImportedRulePack(it.toEntity()) }
+        parsed.phase5.importSourceRecords.forEach { database.importSourceDao().upsert(it.toEntity()) }
     }
 
     private suspend fun mergeParsedData(
@@ -981,6 +1028,51 @@ class BackupArchiveManager(
             database.weatherDao().upsertLocation(it.toEntity())
         }
 
+        // Phase 5 merge-first
+        for (bs in parsed.phase5.dressSchedules) {
+            val existing = database.dressScheduleDao().getById(bs.id)
+            if (existing == null) {
+                database.dressScheduleDao().upsertSchedule(bs.toEntity())
+                if (bs.entries.isNotEmpty()) database.dressScheduleDao().insertEntries(bs.entries.map { it.toEntity() })
+                newCount++
+            } else {
+                identicalCount++
+            }
+        }
+        val existingTripIds = database.tripDao().getAllTrips().map { it.id }.toSet()
+        parsed.phase5.trips.filter { it.id !in existingTripIds }.forEach {
+            database.tripDao().upsertTrip(it.copy(isActiveTripMode = false).toEntity())
+            newCount++
+        }
+        val existingActivityIds = database.tripDao().getAllActivities().map { it.id }.toSet()
+        val newActivities = parsed.phase5.tripActivities.filter { it.id !in existingActivityIds }
+        if (newActivities.isNotEmpty()) database.tripDao().insertActivities(newActivities.map { it.toEntity() })
+
+        val existingPackingIds = database.tripDao().getAllPackingItems().map { it.id }.toSet()
+        val newPacking = parsed.phase5.packingItems.filter { it.id !in existingPackingIds }
+        if (newPacking.isNotEmpty()) database.tripDao().upsertPackingItems(newPacking.map { it.toEntity() })
+
+        val existingRuleOverrideIds = database.ruleCustomizationDao().getAllRuleOverrides().map { it.ruleId }.toSet()
+        val newRuleOverrides = parsed.phase5.ruleOverrides.filter { it.ruleId !in existingRuleOverrideIds }
+        if (newRuleOverrides.isNotEmpty()) database.ruleCustomizationDao().upsertRuleOverrides(newRuleOverrides.map { it.toEntity() })
+
+        val existingMatrixKeys = database.ruleCustomizationDao().getAllMatrixOverrides()
+            .map { "${it.matrixTypeCode}:${it.keyA}:${it.keyB}" }.toSet()
+        val newMatrixOverrides = parsed.phase5.matrixOverrides.filter {
+            "${it.matrixTypeCode}:${it.keyA}:${it.keyB}" !in existingMatrixKeys
+        }
+        if (newMatrixOverrides.isNotEmpty()) database.ruleCustomizationDao().upsertMatrixOverrides(newMatrixOverrides.map { it.toEntity() })
+
+        val existingPackIds = database.ruleCustomizationDao().getAllImportedRulePacks().map { it.packId }.toSet()
+        parsed.phase5.importedRulePacks.filter { it.packId !in existingPackIds }.forEach {
+            database.ruleCustomizationDao().upsertImportedRulePack(it.copy(isActive = false).toEntity())
+        }
+
+        val existingImportIds = database.importSourceDao().getAll().map { it.id }.toSet()
+        parsed.phase5.importSourceRecords.filter { it.id !in existingImportIds }.forEach {
+            database.importSourceDao().upsert(it.toEntity())
+        }
+
         return Triple(newCount, identicalCount, conflictCount)
     }
 
@@ -1033,7 +1125,8 @@ class BackupArchiveManager(
         val feedback: List<BackupOutfitFeedback>,
         val events: List<BackupAvailabilityEvent>,
         val locations: List<BackupWeatherLocation>,
-        val settings: BackupSettingsPayload
+        val settings: BackupSettingsPayload,
+        val phase5: BackupPhase5Payload
     )
 
     private suspend fun captureSnapshot(createdAtMs: Long, isEncrypted: Boolean): ArchiveSnapshot {
@@ -1052,6 +1145,14 @@ class BackupArchiveManager(
         val events = database.availabilityEventDao().observeAll().first()
         val locations = database.weatherDao().observeLocations().first()
         val prefs = preferencesRepository.preferencesFlow.first()
+        val schedules = database.dressScheduleDao().getAll()
+        val trips = database.tripDao().getAllTrips()
+        val tripActivities = database.tripDao().getAllActivities()
+        val packingItems = database.tripDao().getAllPackingItems()
+        val ruleOverrides = database.ruleCustomizationDao().getAllRuleOverrides()
+        val matrixOverrides = database.ruleCustomizationDao().getAllMatrixOverrides()
+        val importedRulePacks = database.ruleCustomizationDao().getAllImportedRulePacks()
+        val importSourceRecords = database.importSourceDao().getAll()
 
         return ArchiveSnapshot(
             garments = BackupGarmentsPayload(
@@ -1231,6 +1332,48 @@ class BackupArchiveManager(
                 reminderWeekdaysCsv = prefs.reminderWeekdaysCsv,
                 backgroundWeatherIntervalCode = prefs.backgroundWeatherInterval.code,
                 widgetPrivacyModeCode = prefs.widgetPrivacyMode.code
+            ),
+            phase5 = BackupPhase5Payload(
+                dressSchedules = schedules.map { s ->
+                    BackupDressSchedule(
+                        id = s.schedule.id,
+                        name = s.schedule.name,
+                        description = s.schedule.description,
+                        isArchived = s.schedule.isArchived,
+                        createdAtEpochMs = s.schedule.createdAtEpochMs,
+                        updatedAtEpochMs = s.schedule.updatedAtEpochMs,
+                        entries = s.entries.map { e ->
+                            BackupDressScheduleEntry(e.id, e.scheduleId, e.dayOfWeek, e.segmentCode, e.templateId, e.occasion, e.notes)
+                        }
+                    )
+                },
+                trips = trips.map { t ->
+                    BackupTrip(
+                        t.id, t.name, t.destination, t.weatherLocationId, t.startDateIso, t.endDateIso,
+                        t.purpose, t.notes, t.expectedTempC, t.expectedIsRainy, t.laundryAssumptionCode,
+                        t.packingStyleCode, t.includeBackupClothing, t.includeWarmLayers, t.preferReusableOuterwear,
+                        t.maxShoes, t.excludedGarmentIdsCsv, t.alwaysIncludeGarmentIdsCsv, t.defaultTemplateId,
+                        t.statusCode, t.isActiveTripMode, t.createdAtEpochMs, t.updatedAtEpochMs
+                    )
+                },
+                tripActivities = tripActivities.map { a ->
+                    BackupTripActivity(a.id, a.tripId, a.localDateIso, a.segmentCode, a.title, a.templateId, a.notes, a.plannedOutfitId)
+                },
+                packingItems = packingItems.map { p ->
+                    BackupPackingItem(p.id, p.tripId, p.garmentId, p.manualLabel, p.categoryCode, p.plannedUseCount, p.isPacked, p.isBackup, p.notes, p.addedAfterInitialPacking)
+                },
+                ruleOverrides = ruleOverrides.map { r ->
+                    BackupRulePreferenceOverride(r.ruleId, r.isEnabled, r.updatedAtEpochMs)
+                },
+                matrixOverrides = matrixOverrides.map { m ->
+                    BackupCompatibilityMatrixOverride(m.matrixTypeCode, m.keyA, m.keyB, m.ratingCode, m.updatedAtEpochMs)
+                },
+                importedRulePacks = importedRulePacks.map { p ->
+                    BackupImportedRulePack(p.packId, p.name, p.schemaVersion, p.version, p.isActive, p.rawJson, p.importedAtEpochMs)
+                },
+                importSourceRecords = importSourceRecords.map { r ->
+                    BackupImportSourceRecord(r.id, r.sourceTypeCode, r.sourceIdentifier, r.sourceHash, r.summary, r.importedCount, r.importedAtEpochMs)
+                }
             )
         )
     }
@@ -1359,7 +1502,8 @@ private fun BackupWearRecordItem.toEntity() = WearRecordItemEntity(
 
 private fun BackupOutfitPlan.toEntity() = OutfitPlanEntity(
     id, localDateIso, zoneId, segmentCode, templateId, templateNameSnapshot, occasion, notes,
-    manualWeatherTempC, manualWeatherIsRainy, manualWeatherIsWindy, confirmedWearRecordId, createdAtEpochMs, updatedAtEpochMs
+    manualWeatherTempC, manualWeatherIsRainy, manualWeatherIsWindy, confirmedWearRecordId,
+    isLocked, tripId, weatherAssumptionCode, needsWeatherReevaluation, createdAtEpochMs, updatedAtEpochMs
 )
 
 private fun BackupOutfitPlanItem.toEntity() = OutfitPlanItemEntity(
@@ -1384,4 +1528,44 @@ private fun BackupAvailabilityEvent.toEntity() = AvailabilityEventEntity(
 
 private fun BackupWeatherLocation.toEntity() = WeatherLocationEntity(
     id, name, region, country, latitude, longitude, zoneId, isDefault, createdAtEpochMs
+)
+
+private fun BackupDressSchedule.toEntity() = DressScheduleEntity(
+    id, name, description, isArchived, createdAtEpochMs, updatedAtEpochMs
+)
+
+private fun BackupDressScheduleEntry.toEntity() = DressScheduleEntryEntity(
+    id, scheduleId, dayOfWeek, segmentCode, templateId, occasion, notes
+)
+
+private fun BackupTrip.toEntity() = TripEntity(
+    id, name, destination, weatherLocationId, startDateIso, endDateIso, purpose, notes,
+    expectedTempC, expectedIsRainy, laundryAssumptionCode, packingStyleCode,
+    includeBackupClothing, includeWarmLayers, preferReusableOuterwear, maxShoes,
+    excludedGarmentIdsCsv, alwaysIncludeGarmentIdsCsv, defaultTemplateId, statusCode,
+    isActiveTripMode, createdAtEpochMs, updatedAtEpochMs
+)
+
+private fun BackupTripActivity.toEntity() = TripActivityEntity(
+    id, tripId, localDateIso, segmentCode, title, templateId, notes, plannedOutfitId
+)
+
+private fun BackupPackingItem.toEntity() = PackingItemEntity(
+    id, tripId, garmentId, manualLabel, categoryCode, plannedUseCount, isPacked, isBackup, notes, addedAfterInitialPacking
+)
+
+private fun BackupRulePreferenceOverride.toEntity() = RulePreferenceOverrideEntity(
+    ruleId, isEnabled, updatedAtEpochMs
+)
+
+private fun BackupCompatibilityMatrixOverride.toEntity() = CompatibilityMatrixOverrideEntity(
+    matrixTypeCode, keyA, keyB, ratingCode, updatedAtEpochMs
+)
+
+private fun BackupImportedRulePack.toEntity() = ImportedRulePackEntity(
+    packId, name, schemaVersion, version, isActive, rawJson, importedAtEpochMs
+)
+
+private fun BackupImportSourceRecord.toEntity() = ImportSourceRecordEntity(
+    id, sourceTypeCode, sourceIdentifier, sourceHash, summary, importedCount, importedAtEpochMs
 )

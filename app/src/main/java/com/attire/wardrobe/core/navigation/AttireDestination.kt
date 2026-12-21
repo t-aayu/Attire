@@ -31,6 +31,11 @@ object AttireRoutes {
     const val FAVOURITE_OUTFITS = "favourite_outfits"
     const val AUTOMATION_SETTINGS = "automation_settings"
     const val BACKUP_RESTORE = "backup_restore"
+    const val TRAVEL = "travel"
+    const val WARDROBE_INSIGHTS = "wardrobe_insights"
+    const val RULE_MANAGEMENT = "rule_management"
+    const val DRESS_SCHEDULES = "dress_schedules"
+    const val SCHEDULE_IMPORT = "schedule_import"
 
     fun garmentEdit(garmentId: String): String = "garment/edit/$garmentId"
     fun garmentDetails(garmentId: String): String = "garment/details/$garmentId"

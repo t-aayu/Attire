@@ -27,9 +27,18 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         AvailabilityEventEntity::class,
         OutfitPlanEntity::class,
         OutfitPlanItemEntity::class,
-        BackupHistoryEntity::class
+        BackupHistoryEntity::class,
+        DressScheduleEntity::class,
+        DressScheduleEntryEntity::class,
+        TripEntity::class,
+        TripActivityEntity::class,
+        PackingItemEntity::class,
+        RulePreferenceOverrideEntity::class,
+        CompatibilityMatrixOverrideEntity::class,
+        ImportedRulePackEntity::class,
+        ImportSourceRecordEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 abstract class AttireDatabase : RoomDatabase() {
@@ -45,6 +54,10 @@ abstract class AttireDatabase : RoomDatabase() {
     abstract fun availabilityEventDao(): AvailabilityEventDao
     abstract fun outfitPlanDao(): OutfitPlanDao
     abstract fun backupHistoryDao(): BackupHistoryDao
+    abstract fun dressScheduleDao(): DressScheduleDao
+    abstract fun tripDao(): TripDao
+    abstract fun ruleCustomizationDao(): RuleCustomizationDao
+    abstract fun importSourceDao(): ImportSourceDao
 
     companion object {
         private const val DATABASE_NAME = "attire_wardrobe.db"
@@ -419,13 +432,178 @@ abstract class AttireDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_6_7: Migration = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE outfit_plans ADD COLUMN isLocked INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE outfit_plans ADD COLUMN tripId TEXT")
+                db.execSQL("ALTER TABLE outfit_plans ADD COLUMN weatherAssumptionCode TEXT")
+                db.execSQL("ALTER TABLE outfit_plans ADD COLUMN needsWeatherReevaluation INTEGER NOT NULL DEFAULT 0")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS dress_schedules (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        name TEXT NOT NULL,
+                        description TEXT,
+                        isArchived INTEGER NOT NULL,
+                        createdAtEpochMs INTEGER NOT NULL,
+                        updatedAtEpochMs INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS dress_schedule_entries (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        scheduleId TEXT NOT NULL,
+                        dayOfWeek INTEGER NOT NULL,
+                        segmentCode TEXT NOT NULL,
+                        templateId TEXT NOT NULL,
+                        occasion TEXT,
+                        notes TEXT,
+                        FOREIGN KEY(scheduleId) REFERENCES dress_schedules(id) ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_dress_schedule_entries_scheduleId ON dress_schedule_entries (scheduleId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_dress_schedule_entries_scheduleId_dayOfWeek ON dress_schedule_entries (scheduleId, dayOfWeek)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS trips (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        name TEXT NOT NULL,
+                        destination TEXT NOT NULL,
+                        weatherLocationId TEXT,
+                        startDateIso TEXT NOT NULL,
+                        endDateIso TEXT NOT NULL,
+                        purpose TEXT,
+                        notes TEXT,
+                        expectedTempC REAL,
+                        expectedIsRainy INTEGER NOT NULL,
+                        laundryAssumptionCode TEXT NOT NULL,
+                        packingStyleCode TEXT NOT NULL,
+                        includeBackupClothing INTEGER NOT NULL,
+                        includeWarmLayers INTEGER NOT NULL,
+                        preferReusableOuterwear INTEGER NOT NULL,
+                        maxShoes INTEGER,
+                        excludedGarmentIdsCsv TEXT NOT NULL,
+                        alwaysIncludeGarmentIdsCsv TEXT NOT NULL,
+                        defaultTemplateId TEXT,
+                        statusCode TEXT NOT NULL,
+                        isActiveTripMode INTEGER NOT NULL,
+                        createdAtEpochMs INTEGER NOT NULL,
+                        updatedAtEpochMs INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_trips_startDateIso ON trips (startDateIso)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_trips_statusCode ON trips (statusCode)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS trip_activities (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        tripId TEXT NOT NULL,
+                        localDateIso TEXT NOT NULL,
+                        segmentCode TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        templateId TEXT NOT NULL,
+                        notes TEXT,
+                        plannedOutfitId TEXT,
+                        FOREIGN KEY(tripId) REFERENCES trips(id) ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_trip_activities_tripId ON trip_activities (tripId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_trip_activities_localDateIso ON trip_activities (localDateIso)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS packing_items (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        tripId TEXT NOT NULL,
+                        garmentId TEXT,
+                        manualLabel TEXT,
+                        categoryCode TEXT NOT NULL,
+                        plannedUseCount INTEGER NOT NULL,
+                        isPacked INTEGER NOT NULL,
+                        isBackup INTEGER NOT NULL,
+                        notes TEXT,
+                        addedAfterInitialPacking INTEGER NOT NULL,
+                        FOREIGN KEY(tripId) REFERENCES trips(id) ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_packing_items_tripId ON packing_items (tripId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_packing_items_garmentId ON packing_items (garmentId)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS rule_preference_overrides (
+                        ruleId TEXT NOT NULL PRIMARY KEY,
+                        isEnabled INTEGER NOT NULL,
+                        updatedAtEpochMs INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS compatibility_matrix_overrides (
+                        matrixTypeCode TEXT NOT NULL,
+                        keyA TEXT NOT NULL,
+                        keyB TEXT NOT NULL,
+                        ratingCode TEXT NOT NULL,
+                        updatedAtEpochMs INTEGER NOT NULL,
+                        PRIMARY KEY(matrixTypeCode, keyA, keyB)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS imported_rule_packs (
+                        packId TEXT NOT NULL PRIMARY KEY,
+                        name TEXT NOT NULL,
+                        schemaVersion INTEGER NOT NULL,
+                        version TEXT NOT NULL,
+                        isActive INTEGER NOT NULL,
+                        rawJson TEXT NOT NULL,
+                        importedAtEpochMs INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS import_source_records (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        sourceTypeCode TEXT NOT NULL,
+                        sourceIdentifier TEXT,
+                        sourceHash TEXT NOT NULL,
+                        summary TEXT NOT NULL,
+                        importedCount INTEGER NOT NULL,
+                        importedAtEpochMs INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_import_source_records_sourceHash ON import_source_records (sourceHash)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_import_source_records_sourceIdentifier ON import_source_records (sourceIdentifier)")
+            }
+        }
+
         fun build(context: Context): AttireDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
                 AttireDatabase::class.java,
                 DATABASE_NAME
             )
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                .addMigrations(
+                    MIGRATION_1_2,
+                    MIGRATION_2_3,
+                    MIGRATION_3_4,
+                    MIGRATION_4_5,
+                    MIGRATION_5_6,
+                    MIGRATION_6_7
+                )
                 .build()
     }
 }

@@ -186,6 +186,10 @@ data class OutfitPlanEntity(
     val manualWeatherIsRainy: Boolean?,
     val manualWeatherIsWindy: Boolean?,
     val confirmedWearRecordId: String?,
+    val isLocked: Boolean = false,
+    val tripId: String? = null,
+    val weatherAssumptionCode: String? = null,
+    val needsWeatherReevaluation: Boolean = false,
     val createdAtEpochMs: Long,
     val updatedAtEpochMs: Long
 )

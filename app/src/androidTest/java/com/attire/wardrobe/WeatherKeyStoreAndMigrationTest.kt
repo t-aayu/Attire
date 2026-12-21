@@ -113,7 +113,8 @@ class WeatherKeyStoreAndMigrationTest {
                 AttireDatabase.MIGRATION_2_3,
                 AttireDatabase.MIGRATION_3_4,
                 AttireDatabase.MIGRATION_4_5,
-                AttireDatabase.MIGRATION_5_6
+                AttireDatabase.MIGRATION_5_6,
+                AttireDatabase.MIGRATION_6_7
             )
             .allowMainThreadQueries()
             .build()

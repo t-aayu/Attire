@@ -43,7 +43,9 @@ import com.attire.wardrobe.data.repository.GarmentSetRepository
 import com.attire.wardrobe.data.repository.GarmentWithPhotos
 import com.attire.wardrobe.data.repository.LaundryRepository
 import com.attire.wardrobe.data.repository.OutfitPlanRepository
+import com.attire.wardrobe.data.repository.RuleCustomizationRepository
 import com.attire.wardrobe.data.repository.SelectedOutfitRepository
+import com.attire.wardrobe.data.repository.TripRepository
 import com.attire.wardrobe.data.repository.WardrobeRepository
 import com.attire.wardrobe.data.repository.WearHistoryRepository
 import com.attire.wardrobe.data.repository.WeatherFetchResult
@@ -55,6 +57,7 @@ import com.attire.wardrobe.domain.compatibility.RankedOutfit
 import com.attire.wardrobe.domain.compatibility.RecommendationRequest
 import com.attire.wardrobe.domain.compatibility.RecommendationResult
 import com.attire.wardrobe.domain.compatibility.RejectionDiagnostic
+import com.attire.wardrobe.domain.compatibility.RuleCustomizationState
 import com.attire.wardrobe.domain.compatibility.StyleAndWeatherEvaluator
 import com.attire.wardrobe.domain.outfit.BuiltInTemplates
 import com.attire.wardrobe.domain.outfit.OutfitInteractionEngine
@@ -138,7 +141,9 @@ class TodayViewModel(
     private val outfitPlanRepository: OutfitPlanRepository,
     private val recommendationEngine: OutfitRecommendationEngine,
     private val interactionEngine: OutfitInteractionEngine,
-    val photoStorageManager: PhotoStorageManager
+    val photoStorageManager: PhotoStorageManager,
+    private val tripRepository: TripRepository? = null,
+    private val ruleCustomizationRepository: RuleCustomizationRepository? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(TodayUiState())
@@ -526,8 +531,15 @@ class TodayViewModel(
 
             val snapshotState = _uiState.value
             val context = buildContext(snapshotState)
+            val activeTripPackedIds = tripRepository?.getActiveTripPackedGarmentIds()
+            val scopedWardrobe = if (activeTripPackedIds != null) {
+                snapshotState.wardrobeById.values.map { it.garment }.filter { it.id in activeTripPackedIds }
+            } else {
+                snapshotState.wardrobeById.values.map { it.garment }
+            }
+            val ruleCustomization = ruleCustomizationRepository?.getCustomizationState() ?: RuleCustomizationState()
             val request = RecommendationRequest(
-                wardrobe = snapshotState.wardrobeById.values.map { it.garment },
+                wardrobe = scopedWardrobe,
                 garmentSets = snapshotState.sets,
                 template = snapshotState.activeTemplate,
                 context = context,
@@ -535,7 +547,8 @@ class TodayViewModel(
                 feedback = snapshotState.feedbackList,
                 favouriteOutfits = snapshotState.favouriteOutfits,
                 rotationConfig = snapshotState.rotationConfig,
-                preferenceLearningEnabled = snapshotState.preferenceLearningEnabled
+                preferenceLearningEnabled = snapshotState.preferenceLearningEnabled,
+                ruleCustomization = ruleCustomization
             )
 
             val result: RecommendationResult = withContext(Dispatchers.Default) {
@@ -910,7 +923,9 @@ class TodayViewModel(
         private val outfitPlanRepository: OutfitPlanRepository,
         private val recommendationEngine: OutfitRecommendationEngine,
         private val interactionEngine: OutfitInteractionEngine,
-        private val photoStorageManager: PhotoStorageManager
+        private val photoStorageManager: PhotoStorageManager,
+        private val tripRepository: TripRepository? = null,
+        private val ruleCustomizationRepository: RuleCustomizationRepository? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -929,7 +944,9 @@ class TodayViewModel(
                 outfitPlanRepository = outfitPlanRepository,
                 recommendationEngine = recommendationEngine,
                 interactionEngine = interactionEngine,
-                photoStorageManager = photoStorageManager
+                photoStorageManager = photoStorageManager,
+                tripRepository = tripRepository,
+                ruleCustomizationRepository = ruleCustomizationRepository
             ) as T
         }
     }

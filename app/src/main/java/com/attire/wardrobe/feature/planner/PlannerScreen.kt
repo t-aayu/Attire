@@ -22,6 +22,8 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -64,9 +66,18 @@ fun PlannerScreen(
     onConfirmPlanAsWorn: (OutfitPlan) -> Unit,
     onDeletePlan: (String) -> Unit,
     onClearStatus: () -> Unit,
+    onShiftWeek: (Long) -> Unit = {},
+    onToggleLockPlan: (OutfitPlan) -> Unit = {},
+    onGenerateWeek: (Int, String?, Boolean) -> Unit = { _, _, _ -> },
+    onAcceptWeeklyPreview: () -> Unit = {},
+    onDiscardWeeklyPreview: () -> Unit = {},
+    onSaveDressSchedule: (String, Map<Int, String>) -> Unit = { _, _ -> },
+    onOpenTravel: () -> Unit = {},
+    onOpenScheduleImport: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showCreateDialog by remember { mutableStateOf(false) }
+    var showScheduleDialog by remember { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(uiState.statusMessage) {
@@ -89,24 +100,96 @@ fun PlannerScreen(
             }
         }
     ) { innerPadding ->
-        if (uiState.upcomingPlans.isEmpty()) {
-            EmptyStateCard(
-                icon = Icons.Outlined.CalendarMonth,
-                title = "No planned outfits yet",
-                description = "Plan outfits for upcoming dates, dinners, or events. Planning does not affect wear history until confirmed as worn.",
-                footnote = "Confirm plans as worn on the date",
-                modifier = Modifier
-                    .padding(innerPadding)
-                    .padding(16.dp)
-            )
-        } else {
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 88.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 88.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(onClick = { onShiftWeek(-7) }) { Text("< Prev") }
+                        Text(
+                            text = "Week of ${uiState.weekStartDateIso}",
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        TextButton(onClick = { onShiftWeek(7) }) { Text("Next >") }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = { onGenerateWeek(7, uiState.dressSchedules.firstOrNull()?.id, false) },
+                            enabled = !uiState.isGeneratingWeek
+                        ) {
+                            Text(if (uiState.isGeneratingWeek) "Generating..." else "Generate Week")
+                        }
+                        OutlinedButton(
+                            onClick = { onGenerateWeek(7, uiState.dressSchedules.firstOrNull()?.id, true) },
+                            enabled = !uiState.isGeneratingWeek
+                        ) {
+                            Text("Regenerate Unlocked")
+                        }
+                        OutlinedButton(onClick = { showScheduleDialog = true }) {
+                            Text("Schedules (${uiState.dressSchedules.size})")
+                        }
+                        OutlinedButton(onClick = onOpenTravel) {
+                            Text("Travel")
+                        }
+                        OutlinedButton(onClick = onOpenScheduleImport) {
+                            Text("Import")
+                        }
+                    }
+                }
+            }
+
+            uiState.pendingWeeklyPreview?.let { preview ->
+                item {
+                    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                "Weekly Plan Preview (${preview.candidates.count { it.plan != null }}/${preview.candidates.size} slots ready in ${preview.generationDurationMs} ms)",
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            preview.candidates.forEach { c ->
+                                val summary = c.plan?.items?.joinToString(", ") { it.displayNameSnapshot } ?: "No valid outfit"
+                                val tag = if (c.preservedExisting) " [Preserved]" else ""
+                                Text(
+                                    "${c.slot.localDateIso}: $summary$tag",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = onAcceptWeeklyPreview) { Text("Accept Plan") }
+                                OutlinedButton(onClick = onDiscardWeeklyPreview) { Text("Discard") }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (uiState.upcomingPlans.isEmpty()) {
+                item {
+                    EmptyStateCard(
+                        icon = Icons.Outlined.CalendarMonth,
+                        title = "No planned outfits yet",
+                        description = "Generate a 7-day plan above or tap + to plan an outfit for an upcoming date. Planning does not affect wear history until confirmed as worn.",
+                        footnote = "Confirm plans as worn on the date"
+                    )
+                }
+            } else {
                 items(uiState.upcomingPlans, key = { it.plan.id }) { entry ->
                     val plan = entry.plan
                     ElevatedCard(modifier = Modifier.fillMaxWidth()) {
@@ -130,6 +213,12 @@ fun PlannerScreen(
                                         text = listOfNotNull(plan.templateNameSnapshot ?: plan.templateId, plan.occasion).joinToString(" • "),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                IconButton(onClick = { onToggleLockPlan(plan) }) {
+                                    Icon(
+                                        if (plan.isLocked) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
+                                        contentDescription = if (plan.isLocked) "Unlock plan" else "Lock plan"
                                     )
                                 }
                                 IconButton(onClick = { onDeletePlan(plan.id) }) {
@@ -198,6 +287,54 @@ fun PlannerScreen(
                 }
             }
         }
+    }
+
+    if (showScheduleDialog && uiState.templates.isNotEmpty()) {
+        var schedName by remember { mutableStateOf("Academy Week Schedule") }
+        val defaultId = uiState.templates.firstOrNull { it.isDefault }?.id ?: uiState.templates.first().id
+        val dayMap = remember { androidx.compose.runtime.mutableStateMapOf<Int, String>().apply { (1..7).forEach { put(it, defaultId) } } }
+        val dayLabels = listOf(1 to "Mon", 2 to "Tue", 3 to "Wed", 4 to "Thu", 5 to "Fri", 6 to "Sat", 7 to "Sun")
+        AlertDialog(
+            onDismissRequest = { showScheduleDialog = false },
+            title = { Text("Reusable Weekly Schedule") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(
+                        value = schedName,
+                        onValueChange = { schedName = it },
+                        label = { Text("Schedule Name") },
+                        singleLine = true
+                    )
+                    dayLabels.forEach { (dow, label) ->
+                        val currentId = dayMap[dow] ?: defaultId
+                        val currentName = uiState.templates.firstOrNull { it.id == currentId }?.name ?: currentId
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(label, style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = {
+                                val idx = uiState.templates.indexOfFirst { it.id == currentId }
+                                val next = uiState.templates[(idx + 1) % uiState.templates.size]
+                                dayMap[dow] = next.id
+                            }) {
+                                Text(currentName)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    onSaveDressSchedule(schedName, dayMap.toMap())
+                    showScheduleDialog = false
+                }) { Text("Save Schedule") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showScheduleDialog = false }) { Text("Cancel") }
+            }
+        )
     }
 
     if (showCreateDialog && uiState.templates.isNotEmpty()) {

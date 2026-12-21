@@ -14,7 +14,7 @@ data class BackupManifest(
     val fileSha256: Map<String, String>
 ) {
     companion object {
-        const val CURRENT_FORMAT_VERSION = 1
+        const val CURRENT_FORMAT_VERSION = 2
     }
 }
 
@@ -30,7 +30,11 @@ data class BackupRecordCounts(
     val favouriteOutfits: Int = 0,
     val feedback: Int = 0,
     val availabilityEvents: Int = 0,
-    val weatherLocations: Int = 0
+    val weatherLocations: Int = 0,
+    val dressSchedules: Int = 0,
+    val trips: Int = 0,
+    val packingItems: Int = 0,
+    val ruleOverrides: Int = 0
 )
 
 @Serializable
@@ -224,6 +228,10 @@ data class BackupOutfitPlan(
     val manualWeatherIsRainy: Boolean? = null,
     val manualWeatherIsWindy: Boolean? = null,
     val confirmedWearRecordId: String? = null,
+    val isLocked: Boolean = false,
+    val tripId: String? = null,
+    val weatherAssumptionCode: String? = null,
+    val needsWeatherReevaluation: Boolean = false,
     val createdAtEpochMs: Long,
     val updatedAtEpochMs: Long,
     val items: List<BackupOutfitPlanItem> = emptyList()
@@ -334,4 +342,129 @@ data class RestoreJournal(
     val stagingDirPath: String,
     val safetyBackupPath: String? = null,
     val startedAtEpochMs: Long
+)
+
+@Serializable
+data class BackupDressScheduleEntry(
+    val id: String,
+    val scheduleId: String,
+    val dayOfWeek: Int,
+    val segmentCode: String,
+    val templateId: String,
+    val occasion: String? = null,
+    val notes: String? = null
+)
+
+@Serializable
+data class BackupDressSchedule(
+    val id: String,
+    val name: String,
+    val description: String? = null,
+    val isArchived: Boolean,
+    val createdAtEpochMs: Long,
+    val updatedAtEpochMs: Long,
+    val entries: List<BackupDressScheduleEntry> = emptyList()
+)
+
+@Serializable
+data class BackupTripActivity(
+    val id: String,
+    val tripId: String,
+    val localDateIso: String,
+    val segmentCode: String,
+    val title: String,
+    val templateId: String,
+    val notes: String? = null,
+    val plannedOutfitId: String? = null
+)
+
+@Serializable
+data class BackupPackingItem(
+    val id: String,
+    val tripId: String,
+    val garmentId: String? = null,
+    val manualLabel: String? = null,
+    val categoryCode: String,
+    val plannedUseCount: Int,
+    val isPacked: Boolean,
+    val isBackup: Boolean,
+    val notes: String? = null,
+    val addedAfterInitialPacking: Boolean
+)
+
+@Serializable
+data class BackupTrip(
+    val id: String,
+    val name: String,
+    val destination: String,
+    val weatherLocationId: String? = null,
+    val startDateIso: String,
+    val endDateIso: String,
+    val purpose: String? = null,
+    val notes: String? = null,
+    val expectedTempC: Double? = null,
+    val expectedIsRainy: Boolean = false,
+    val laundryAssumptionCode: String,
+    val packingStyleCode: String,
+    val includeBackupClothing: Boolean = false,
+    val includeWarmLayers: Boolean = false,
+    val preferReusableOuterwear: Boolean = true,
+    val maxShoes: Int? = null,
+    val excludedGarmentIdsCsv: String = "",
+    val alwaysIncludeGarmentIdsCsv: String = "",
+    val defaultTemplateId: String? = null,
+    val statusCode: String,
+    val isActiveTripMode: Boolean = false,
+    val createdAtEpochMs: Long,
+    val updatedAtEpochMs: Long
+)
+
+@Serializable
+data class BackupRulePreferenceOverride(
+    val ruleId: String,
+    val isEnabled: Boolean,
+    val updatedAtEpochMs: Long
+)
+
+@Serializable
+data class BackupCompatibilityMatrixOverride(
+    val matrixTypeCode: String,
+    val keyA: String,
+    val keyB: String,
+    val ratingCode: String,
+    val updatedAtEpochMs: Long
+)
+
+@Serializable
+data class BackupImportedRulePack(
+    val packId: String,
+    val name: String,
+    val schemaVersion: Int,
+    val version: String,
+    val isActive: Boolean,
+    val rawJson: String,
+    val importedAtEpochMs: Long
+)
+
+@Serializable
+data class BackupImportSourceRecord(
+    val id: String,
+    val sourceTypeCode: String,
+    val sourceIdentifier: String? = null,
+    val sourceHash: String,
+    val summary: String,
+    val importedCount: Int,
+    val importedAtEpochMs: Long
+)
+
+@Serializable
+data class BackupPhase5Payload(
+    val dressSchedules: List<BackupDressSchedule> = emptyList(),
+    val trips: List<BackupTrip> = emptyList(),
+    val tripActivities: List<BackupTripActivity> = emptyList(),
+    val packingItems: List<BackupPackingItem> = emptyList(),
+    val ruleOverrides: List<BackupRulePreferenceOverride> = emptyList(),
+    val matrixOverrides: List<BackupCompatibilityMatrixOverride> = emptyList(),
+    val importedRulePacks: List<BackupImportedRulePack> = emptyList(),
+    val importSourceRecords: List<BackupImportSourceRecord> = emptyList()
 )

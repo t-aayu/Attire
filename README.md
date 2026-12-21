@@ -6,8 +6,8 @@ It is designed first for an IAS Officer Trainee at LBSNAA—where daily formal o
 
 ## Current Status
 
-- **Version:** `0.5.0-phase4`
-- **Phase:** Phase 4 — Automation, Notifications, Widgets and Backup & Restore
+- **Version:** `0.6.0-phase5`
+- **Phase:** Phase 5 — Weekly Planning, Travel Packing & Wardrobe Insights
 - **Authoritative Specs:**
   - `Attire_Product_Design_and_Technical_Specification.docx` (v1.1)
   - `Attire_Fashion_Intelligence_and_Compatibility_Rulebook.docx` (v1.0)
@@ -28,6 +28,10 @@ It is designed first for an IAS Officer Trainee at LBSNAA—where daily formal o
   - Manual city search (500 ms debounce), manual coordinates, multiple saved locations (suggesting `Mussoorie, Uttarakhand, India` when unconfigured), zero location permissions.
   - Persistent Room v4 weather cache (`MIGRATION_3_4`), foreground auto-refresh with in-flight deduplication, and `Retry-After` throttling.
   - Timezone-aware hourly weather aggregation (`HourlyWeatherAggregator`) for Morning / Daytime / Evening / Full Day periods, temperature variability & removable-layer scoring, and rain advisories.
+- **Phase 5:**
+  - Weekly outfit planning (`MultiDayPlannerEngine`) with reusable dress schedules, lock/unlock & selective regeneration, simulated inter-day rotation, and conflict detection.
+  - Travel & Packing Companion (`PackingAssistantEngine`, `TravelScreen`) with deduplicated packing checklists, Sharesheet export, and Active Trip Mode scoping.
+  - Wardrobe Insights & Coverage (`WardrobeInsightsEngine`, `WardrobeCoverageEngine`), Advanced Rule Management (`RuleManagementScreen`), Optional Schedule Import (`ScheduleImportScreen`), Room v7 (`MIGRATION_6_7`), and `.attirebackup` v2 compatibility.
   - Weather Settings screen, Today weather summary card, `WeatherDetailsSheet`, and manual weather override precedence.
 
 ## Build & Verify

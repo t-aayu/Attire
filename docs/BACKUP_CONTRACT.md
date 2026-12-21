@@ -10,7 +10,7 @@ Derived from Product Spec §11, Phase 0 §15, and Phase 4 §14–31.
 
 - **Extension:** `.attirebackup`
 - **Encrypted Container (Default):** 38-byte AAD-authenticated binary header (`"ATTB"`, version `1`, flags `0x01`, big-endian PBKDF2 iterations `120,000`, 16-byte random salt, 12-byte random GCM nonce) + AES-256-GCM ciphertext + 128-bit auth tag. Key derived via `PBKDF2WithHmacSHA256` (portable across Android devices).
-- **Logical ZIP Contents:** `manifest.json` (formatVersion, appVersion, dbSchemaVersion, rulePackVersion, createdAtEpochMs, counts, per-file SHA-256), `garments.json`, `garment_sets.json`, `dress_templates.json`, `selected_outfits.json`, `wear_history.json`, `outfit_plans.json`, `favourites.json`, `feedback.json`, `availability_events.json`, `weather_locations.json`, `settings.json`, and `photos/<garmentId>/<photoId>.jpg`.
+- **Logical ZIP Contents:** `manifest.json` (`formatVersion = 2`, backwards-compatible with `formatVersion = 1`; appVersion, dbSchemaVersion, rulePackVersion, createdAtEpochMs, counts, per-file SHA-256), `garments.json`, `garment_sets.json`, `dress_templates.json`, `selected_outfits.json`, `wear_history.json`, `outfit_plans.json`, `favourites.json`, `feedback.json`, `availability_events.json`, `weather_locations.json`, `settings.json`, `phase5.json` (dress schedules, trips, trip activities, packing items, rule/matrix overrides, imported rule packs, import source records), and `photos/<garmentId>/<photoId>.jpg`.
 - **Exclusions:** `weather_key.enc`, `backup_cred.enc`, `weather_cache`, temporary staging files, and thumbnails.
 
 ## Safety, Retention & Crash Recovery

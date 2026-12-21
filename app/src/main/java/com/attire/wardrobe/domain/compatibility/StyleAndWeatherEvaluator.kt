@@ -35,7 +35,8 @@ object StyleAndWeatherEvaluator {
         assignments: Map<OutfitSlotRole, Garment>,
         context: OutfitContext,
         weights: ScoringWeights,
-        historySnapshot: HistoryAndPreferenceEvaluator.HistorySnapshot? = null
+        historySnapshot: HistoryAndPreferenceEvaluator.HistorySnapshot? = null,
+        ruleCustomization: RuleCustomizationState = RuleCustomizationState()
     ): EvaluationOutput {
         val explanations = mutableListOf<String>()
         val warnings = mutableListOf<String>()
@@ -62,7 +63,8 @@ object StyleAndWeatherEvaluator {
         var hasKnownColourRule = false
 
         // R08: Light shirt with dark jacket
-        if (shirt != null && jacket != null &&
+        if (ruleCustomization.isRuleEnabled("R08") &&
+            shirt != null && jacket != null &&
             shirt.primaryColor.color.lightness == ColorLightness.LIGHT &&
             jacket.primaryColor.color.lightness == ColorLightness.DARK &&
             profile != StyleProfile.RELAXED
@@ -76,11 +78,11 @@ object StyleAndWeatherEvaluator {
         // R09 & R12: Jacket-trouser separates (bypass for matching suits)
         var r09Applied = 0
         if (!isMatchingSet && jacket != null && trousers != null) {
-            val matrix = CompatibilityMatrices.jacketAndTrousers(
+            val matrix = ruleCustomization.jacketAndTrousers(
                 jacket.primaryColor.color,
                 trousers.primaryColor.color
             )
-            if (matrix != MatrixRating.NEUTRAL) {
+            if (ruleCustomization.isRuleEnabled("R09") && matrix != MatrixRating.NEUTRAL) {
                 r09Applied = matrix.points
                 colourScore += matrix.points
                 triggered += "R09"
@@ -90,7 +92,8 @@ object StyleAndWeatherEvaluator {
                 }
             }
             // R12: Near-match separates with identical broad colour code (do not stack with negative R09)
-            if (jacket.primaryColor.color.isKnownPaletteColor &&
+            if (ruleCustomization.isRuleEnabled("R12") &&
+                jacket.primaryColor.color.isKnownPaletteColor &&
                 jacket.primaryColor.color == trousers.primaryColor.color
             ) {
                 if (r09Applied < 0) {
@@ -109,8 +112,8 @@ object StyleAndWeatherEvaluator {
         }
 
         // R10: Shirt-tie matrix
-        if (shirt != null && tie != null) {
-            val matrix = CompatibilityMatrices.shirtAndTie(shirt.primaryColor.color, tie.primaryColor.color)
+        if (ruleCustomization.isRuleEnabled("R10") && shirt != null && tie != null) {
+            val matrix = ruleCustomization.shirtAndTie(shirt.primaryColor.color, tie.primaryColor.color)
             if (matrix != MatrixRating.NEUTRAL) {
                 colourScore += matrix.points
                 triggered += "R10"
@@ -122,8 +125,8 @@ object StyleAndWeatherEvaluator {
         }
 
         // R11: Trouser-shoe matrix
-        if (trousers != null && shoes != null) {
-            val matrix = CompatibilityMatrices.trousersAndShoes(trousers.primaryColor.color, shoes.primaryColor.color)
+        if (ruleCustomization.isRuleEnabled("R11") && trousers != null && shoes != null) {
+            val matrix = ruleCustomization.trousersAndShoes(trousers.primaryColor.color, shoes.primaryColor.color)
             if (matrix != MatrixRating.NEUTRAL) {
                 colourScore += matrix.points
                 triggered += "R11"
@@ -163,13 +166,13 @@ object StyleAndWeatherEvaluator {
             .filter { it.family == ColorFamily.ACCENT }
             .toSet()
 
-        if (hasNeutralFoundation && accentColors.size <= 1) {
+        if (ruleCustomization.isRuleEnabled("R15") && hasNeutralFoundation && accentColors.size <= 1) {
             colourScore += 5.0
             triggered += "R15"
             hasKnownColourRule = true
         }
         var r16Penalty = 0
-        if (accentColors.size > 2) {
+        if (ruleCustomization.isRuleEnabled("R16") && accentColors.size > 2) {
             r16Penalty = when (profile) {
                 StyleProfile.CONSERVATIVE_FORMAL -> -10
                 StyleProfile.CLASSIC_FORMAL -> -5
@@ -248,8 +251,9 @@ object StyleAndWeatherEvaluator {
             ) {
                 patternScore += 5.0
                 triggered += "R20"
-            } else if ((shirt.pattern == GarmentPattern.STRIPED && tie.pattern == GarmentPattern.STRIPED) ||
-                (shirt.pattern == GarmentPattern.CHECKED && tie.pattern == GarmentPattern.CHECKED)
+            } else if (ruleCustomization.isRuleEnabled("R21") &&
+                ((shirt.pattern == GarmentPattern.STRIPED && tie.pattern == GarmentPattern.STRIPED) ||
+                    (shirt.pattern == GarmentPattern.CHECKED && tie.pattern == GarmentPattern.CHECKED))
             ) {
                 val delta = when (profile) {
                     StyleProfile.CONSERVATIVE_FORMAL -> -10.0
@@ -260,7 +264,7 @@ object StyleAndWeatherEvaluator {
                     patternScore += delta
                     triggered += "R21"
                 }
-            } else if (shirt.pattern.isPatterned && tie.pattern.isPatterned) {
+            } else if (ruleCustomization.isRuleEnabled("R22") && shirt.pattern.isPatterned && tie.pattern.isPatterned) {
                 val delta = if (profile == StyleProfile.RELAXED) 0.0 else -5.0
                 if (delta != 0.0) {
                     patternScore += delta

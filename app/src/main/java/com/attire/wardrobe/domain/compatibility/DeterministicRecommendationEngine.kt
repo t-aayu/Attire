@@ -96,7 +96,8 @@ class DeterministicRecommendationEngine(
                     assignments = currentAssignments,
                     context = request.context,
                     weights = request.weights,
-                    historySnapshot = historySnapshot
+                    historySnapshot = historySnapshot,
+                    ruleCustomization = request.ruleCustomization
                 )
                 val items = currentAssignments.entries.map { (role, garment) ->
                     OutfitItem(

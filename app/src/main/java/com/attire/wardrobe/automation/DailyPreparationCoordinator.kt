@@ -11,13 +11,16 @@ import com.attire.wardrobe.data.repository.FavouriteOutfitRepository
 import com.attire.wardrobe.data.repository.FeedbackRepository
 import com.attire.wardrobe.data.repository.GarmentSetRepository
 import com.attire.wardrobe.data.repository.OutfitPlanRepository
+import com.attire.wardrobe.data.repository.RuleCustomizationRepository
 import com.attire.wardrobe.data.repository.SelectedOutfitRepository
+import com.attire.wardrobe.data.repository.TripRepository
 import com.attire.wardrobe.data.repository.WardrobeRepository
 import com.attire.wardrobe.data.repository.WearHistoryRepository
 import com.attire.wardrobe.data.repository.WeatherFetchResult
 import com.attire.wardrobe.data.repository.WeatherRepository
 import com.attire.wardrobe.domain.compatibility.OutfitRecommendationEngine
 import com.attire.wardrobe.domain.compatibility.RecommendationRequest
+import com.attire.wardrobe.domain.compatibility.RuleCustomizationState
 import com.attire.wardrobe.domain.outfit.BuiltInTemplates
 import com.attire.wardrobe.domain.weather.HourlyWeatherAggregator
 import kotlinx.coroutines.flow.first
@@ -47,7 +50,9 @@ class DailyPreparationCoordinator(
     private val feedbackRepository: FeedbackRepository,
     private val weatherRepository: WeatherRepository,
     private val preferencesRepository: AppearancePreferencesRepository,
-    private val recommendationEngine: OutfitRecommendationEngine
+    private val recommendationEngine: OutfitRecommendationEngine,
+    private val tripRepository: TripRepository? = null,
+    private val ruleCustomizationRepository: RuleCustomizationRepository? = null
 ) {
     suspend fun prepareForDate(
         localDateIso: String = LocalDate.now().toString(),
@@ -82,7 +87,13 @@ class DailyPreparationCoordinator(
             return PreparationOutcome(localDateIso, true, summary, null, null)
         }
 
-        val wardrobe = wardrobeRepository.observeActiveGarmentsWithPhotos().first().map { it.garment }
+        val allActiveWardrobe = wardrobeRepository.observeActiveGarmentsWithPhotos().first().map { it.garment }
+        val activeTripPackedIds = tripRepository?.getActiveTripPackedGarmentIds()
+        val wardrobe = if (activeTripPackedIds != null) {
+            allActiveWardrobe.filter { it.id in activeTripPackedIds }
+        } else {
+            allActiveWardrobe
+        }
         val sets = garmentSetRepository.observeAllSets().first()
         val templates = dressTemplateRepository.observeActiveTemplates().first()
         val template = templates.firstOrNull { it.id == prefs.lastTemplateId }
@@ -143,7 +154,8 @@ class DailyPreparationCoordinator(
                     mode = prefs.rotationMode,
                     customCategoryIntervalsDays = prefs.customRotationIntervals()
                 ),
-                preferenceLearningEnabled = prefs.preferenceLearningEnabled
+                preferenceLearningEnabled = prefs.preferenceLearningEnabled,
+                ruleCustomization = ruleCustomizationRepository?.getCustomizationState() ?: RuleCustomizationState()
             )
         )
 

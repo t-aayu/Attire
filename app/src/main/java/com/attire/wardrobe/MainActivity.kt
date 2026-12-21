@@ -43,12 +43,20 @@ import com.attire.wardrobe.core.navigation.AttireRoutes
 import com.attire.wardrobe.core.navigation.PrimaryDestination
 import com.attire.wardrobe.feature.history.HistoryScreen
 import com.attire.wardrobe.feature.history.HistoryViewModel
+import com.attire.wardrobe.feature.insights.WardrobeInsightsScreen
+import com.attire.wardrobe.feature.insights.WardrobeInsightsViewModel
 import com.attire.wardrobe.feature.planner.PlannerScreen
 import com.attire.wardrobe.feature.planner.PlannerViewModel
+import com.attire.wardrobe.feature.planner.ScheduleImportScreen
+import com.attire.wardrobe.feature.planner.ScheduleImportViewModel
+import com.attire.wardrobe.feature.settings.RuleManagementScreen
+import com.attire.wardrobe.feature.settings.RuleManagementViewModel
 import com.attire.wardrobe.feature.settings.SettingsScreen
 import com.attire.wardrobe.feature.settings.SettingsViewModel
 import com.attire.wardrobe.feature.settings.WeatherSettingsScreen
 import com.attire.wardrobe.feature.settings.WeatherSettingsViewModel
+import com.attire.wardrobe.feature.travel.TravelScreen
+import com.attire.wardrobe.feature.travel.TravelViewModel
 import com.attire.wardrobe.feature.today.FavouriteOutfitsScreen
 import com.attire.wardrobe.feature.today.ManualOutfitBuilderScreen
 import com.attire.wardrobe.feature.today.TemplatesScreen
@@ -73,6 +81,11 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val container = (application as AttireApplication).container
         val launchTarget = intent?.getStringExtra(EXTRA_LAUNCH_TARGET)
+        val sharedText = if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+            intent.getStringExtra(Intent.EXTRA_TEXT)
+        } else {
+            null
+        }
         setContent {
             val settingsViewModel: SettingsViewModel = viewModel(
                 factory = SettingsViewModel.Factory(
@@ -89,7 +102,8 @@ class MainActivity : ComponentActivity() {
                 AttireShell(
                     container = container,
                     settingsViewModel = settingsViewModel,
-                    initialLaunchTarget = launchTarget
+                    initialLaunchTarget = launchTarget,
+                    initialSharedText = sharedText
                 )
             }
         }
@@ -115,7 +129,8 @@ class MainActivity : ComponentActivity() {
 fun AttireShell(
     container: AppContainer,
     settingsViewModel: SettingsViewModel,
-    initialLaunchTarget: String? = null
+    initialLaunchTarget: String? = null,
+    initialSharedText: String? = null
 ) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -142,7 +157,9 @@ fun AttireShell(
             outfitPlanRepository = container.outfitPlanRepository,
             recommendationEngine = container.recommendationEngine,
             interactionEngine = container.outfitInteractionEngine,
-            photoStorageManager = container.photoStorageManager
+            photoStorageManager = container.photoStorageManager,
+            tripRepository = container.tripRepository,
+            ruleCustomizationRepository = container.ruleCustomizationRepository
         )
     )
     val todayUiState by todayViewModel.uiState.collectAsStateWithLifecycle()
@@ -175,6 +192,9 @@ fun AttireShell(
             MainActivity.EXTRA_TARGET_LAUNDRY -> navController.navigate(AttireRoutes.LAUNDRY)
             MainActivity.EXTRA_TARGET_PLANNER -> navController.navigate(PrimaryDestination.PLANNER.route)
             MainActivity.EXTRA_TARGET_BACKUP -> navController.navigate(AttireRoutes.BACKUP_RESTORE)
+        }
+        if (!initialSharedText.isNullOrBlank()) {
+            navController.navigate(AttireRoutes.SCHEDULE_IMPORT)
         }
     }
 
@@ -356,7 +376,9 @@ fun AttireShell(
                         dressTemplateRepository = container.dressTemplateRepository,
                         laundryRepository = container.laundryRepository,
                         wearHistoryRepository = container.wearHistoryRepository,
-                        recommendationEngine = container.recommendationEngine
+                        recommendationEngine = container.recommendationEngine,
+                        dressScheduleRepository = container.dressScheduleRepository,
+                        ruleCustomizationRepository = container.ruleCustomizationRepository
                     )
                 )
                 val plannerState by plannerVm.uiState.collectAsStateWithLifecycle()
@@ -365,7 +387,15 @@ fun AttireShell(
                     onCreateOrUpdatePlan = plannerVm::createOrUpdatePlan,
                     onConfirmPlanAsWorn = plannerVm::confirmPlanAsWorn,
                     onDeletePlan = plannerVm::deletePlan,
-                    onClearStatus = plannerVm::clearStatusMessage
+                    onClearStatus = plannerVm::clearStatusMessage,
+                    onShiftWeek = plannerVm::shiftWeek,
+                    onToggleLockPlan = plannerVm::toggleLockPlan,
+                    onGenerateWeek = plannerVm::generateWeeklyPlanPreview,
+                    onAcceptWeeklyPreview = plannerVm::acceptWeeklyPreview,
+                    onDiscardWeeklyPreview = plannerVm::discardWeeklyPreview,
+                    onSaveDressSchedule = plannerVm::saveQuickDressSchedule,
+                    onOpenTravel = { navController.navigate(AttireRoutes.TRAVEL) },
+                    onOpenScheduleImport = { navController.navigate(AttireRoutes.SCHEDULE_IMPORT) }
                 )
             }
 
@@ -414,8 +444,69 @@ fun AttireShell(
                     onDeleteFeedback = settingsViewModel::deleteFeedback,
                     onResetLearnedPreferences = settingsViewModel::resetLearnedPreferences,
                     onOpenAutomationSettings = { navController.navigate(AttireRoutes.AUTOMATION_SETTINGS) },
-                    onOpenBackupRestore = { navController.navigate(AttireRoutes.BACKUP_RESTORE) }
+                    onOpenBackupRestore = { navController.navigate(AttireRoutes.BACKUP_RESTORE) },
+                    onOpenInsights = { navController.navigate(AttireRoutes.WARDROBE_INSIGHTS) },
+                    onOpenRuleManagement = { navController.navigate(AttireRoutes.RULE_MANAGEMENT) },
+                    onOpenTravel = { navController.navigate(AttireRoutes.TRAVEL) }
                 )
+            }
+
+            composable(AttireRoutes.TRAVEL) {
+                val travelVm: TravelViewModel = viewModel(
+                    factory = TravelViewModel.Factory(
+                        tripRepository = container.tripRepository,
+                        wardrobeRepository = container.wardrobeRepository,
+                        garmentSetRepository = container.garmentSetRepository,
+                        dressTemplateRepository = container.dressTemplateRepository,
+                        laundryRepository = container.laundryRepository,
+                        outfitPlanRepository = container.outfitPlanRepository,
+                        ruleCustomizationRepository = container.ruleCustomizationRepository,
+                        packingAssistantEngine = container.packingAssistantEngine,
+                        onTripModeChanged = { WidgetUpdater.refreshAll(appContext) }
+                    )
+                )
+                TravelScreen(viewModel = travelVm)
+            }
+
+            composable(AttireRoutes.WARDROBE_INSIGHTS) {
+                val insightsVm: WardrobeInsightsViewModel = viewModel(
+                    factory = WardrobeInsightsViewModel.Factory(
+                        wardrobeRepository = container.wardrobeRepository,
+                        garmentSetRepository = container.garmentSetRepository,
+                        dressTemplateRepository = container.dressTemplateRepository,
+                        wearHistoryRepository = container.wearHistoryRepository,
+                        laundryRepository = container.laundryRepository,
+                        feedbackRepository = container.feedbackRepository,
+                        favouriteOutfitRepository = container.favouriteOutfitRepository,
+                        preferencesRepository = container.appearancePreferencesRepository
+                    )
+                )
+                WardrobeInsightsScreen(viewModel = insightsVm)
+            }
+
+            composable(AttireRoutes.RULE_MANAGEMENT) {
+                val ruleVm: RuleManagementViewModel = viewModel(
+                    factory = RuleManagementViewModel.Factory(
+                        repository = container.ruleCustomizationRepository
+                    )
+                )
+                RuleManagementScreen(viewModel = ruleVm)
+            }
+
+            composable(AttireRoutes.SCHEDULE_IMPORT) {
+                val importVm: ScheduleImportViewModel = viewModel(
+                    factory = ScheduleImportViewModel.Factory(
+                        dressTemplateRepository = container.dressTemplateRepository,
+                        outfitPlanRepository = container.outfitPlanRepository,
+                        scheduleImportRepository = container.scheduleImportRepository
+                    )
+                )
+                LaunchedEffect(initialSharedText) {
+                    if (!initialSharedText.isNullOrBlank()) {
+                        importVm.setInitialSharedText(initialSharedText)
+                    }
+                }
+                ScheduleImportScreen(viewModel = importVm)
             }
 
             composable(AttireRoutes.AUTOMATION_SETTINGS) {

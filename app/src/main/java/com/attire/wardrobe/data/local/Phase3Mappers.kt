@@ -200,6 +200,10 @@ fun OutfitPlanWithItems.toDomain(): OutfitPlan = OutfitPlan(
     manualWeatherIsRainy = plan.manualWeatherIsRainy,
     manualWeatherIsWindy = plan.manualWeatherIsWindy,
     confirmedWearRecordId = plan.confirmedWearRecordId,
+    isLocked = plan.isLocked,
+    tripId = plan.tripId,
+    weatherAssumptionCode = plan.weatherAssumptionCode,
+    needsWeatherReevaluation = plan.needsWeatherReevaluation,
     createdAtEpochMs = plan.createdAtEpochMs,
     updatedAtEpochMs = plan.updatedAtEpochMs
 )
@@ -217,6 +221,10 @@ fun OutfitPlan.toEntity(): OutfitPlanEntity = OutfitPlanEntity(
     manualWeatherIsRainy = manualWeatherIsRainy,
     manualWeatherIsWindy = manualWeatherIsWindy,
     confirmedWearRecordId = confirmedWearRecordId,
+    isLocked = isLocked,
+    tripId = tripId,
+    weatherAssumptionCode = weatherAssumptionCode,
+    needsWeatherReevaluation = needsWeatherReevaluation,
     createdAtEpochMs = createdAtEpochMs,
     updatedAtEpochMs = updatedAtEpochMs
 )

@@ -12,19 +12,25 @@ import com.attire.wardrobe.data.local.AndroidKeystoreApiKeyStore
 import com.attire.wardrobe.data.local.ApiKeyStore
 import com.attire.wardrobe.data.local.PhotoStorageManager
 import com.attire.wardrobe.data.remote.WeatherApiClient
+import com.attire.wardrobe.data.repository.DressScheduleRepository
 import com.attire.wardrobe.data.repository.DressTemplateRepository
 import com.attire.wardrobe.data.repository.FavouriteOutfitRepository
 import com.attire.wardrobe.data.repository.FeedbackRepository
 import com.attire.wardrobe.data.repository.GarmentSetRepository
 import com.attire.wardrobe.data.repository.LaundryRepository
 import com.attire.wardrobe.data.repository.OutfitPlanRepository
+import com.attire.wardrobe.data.repository.RuleCustomizationRepository
+import com.attire.wardrobe.data.repository.ScheduleImportRepository
 import com.attire.wardrobe.data.repository.SelectedOutfitRepository
+import com.attire.wardrobe.data.repository.TripRepository
 import com.attire.wardrobe.data.repository.WardrobeRepository
 import com.attire.wardrobe.data.repository.WearHistoryRepository
 import com.attire.wardrobe.data.repository.WeatherRepository
 import com.attire.wardrobe.domain.compatibility.DeterministicRecommendationEngine
 import com.attire.wardrobe.domain.compatibility.OutfitRecommendationEngine
+import com.attire.wardrobe.domain.outfit.MultiDayPlannerEngine
 import com.attire.wardrobe.domain.outfit.OutfitInteractionEngine
+import com.attire.wardrobe.domain.outfit.PackingAssistantEngine
 import com.attire.wardrobe.domain.wardrobe.ColorDetector
 
 /**
@@ -140,6 +146,41 @@ class AppContainer(application: Application) {
         )
     }
 
+    val dressScheduleRepository: DressScheduleRepository by lazy {
+        DressScheduleRepository(
+            database = database,
+            dao = database.dressScheduleDao()
+        )
+    }
+
+    val tripRepository: TripRepository by lazy {
+        TripRepository(
+            database = database,
+            tripDao = database.tripDao()
+        )
+    }
+
+    val ruleCustomizationRepository: RuleCustomizationRepository by lazy {
+        RuleCustomizationRepository(
+            database = database,
+            dao = database.ruleCustomizationDao()
+        )
+    }
+
+    val scheduleImportRepository: ScheduleImportRepository by lazy {
+        ScheduleImportRepository(
+            dao = database.importSourceDao()
+        )
+    }
+
+    val multiDayPlannerEngine: MultiDayPlannerEngine by lazy {
+        MultiDayPlannerEngine(recommendationEngine)
+    }
+
+    val packingAssistantEngine: PackingAssistantEngine by lazy {
+        PackingAssistantEngine(multiDayPlannerEngine)
+    }
+
     val backupCredentialStore: BackupCredentialStore by lazy {
         AndroidKeystoreBackupCredentialStore(application)
     }
@@ -165,7 +206,9 @@ class AppContainer(application: Application) {
             feedbackRepository = feedbackRepository,
             weatherRepository = weatherRepository,
             preferencesRepository = appearancePreferencesRepository,
-            recommendationEngine = recommendationEngine
+            recommendationEngine = recommendationEngine,
+            tripRepository = tripRepository,
+            ruleCustomizationRepository = ruleCustomizationRepository
         )
     }
 }

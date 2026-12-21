@@ -4,8 +4,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.attire.wardrobe.core.model.AvailabilityEvent
+import com.attire.wardrobe.core.model.DayPlanSlotConfig
 import com.attire.wardrobe.core.model.DressCodeTemplate
+import com.attire.wardrobe.core.model.DressSchedule
+import com.attire.wardrobe.core.model.DressScheduleEntry
 import com.attire.wardrobe.core.model.GarmentCategory
+import com.attire.wardrobe.core.model.MultiDayPlanRequest
+import com.attire.wardrobe.core.model.MultiDayPlanResult
 import com.attire.wardrobe.core.model.OutfitContext
 import com.attire.wardrobe.core.model.OutfitPlan
 import com.attire.wardrobe.core.model.OutfitPlanItem
@@ -16,20 +21,25 @@ import com.attire.wardrobe.core.model.WearRecord
 import com.attire.wardrobe.core.model.WearRecordSource
 import com.attire.wardrobe.core.model.WeatherContext
 import com.attire.wardrobe.core.model.WeatherSource
+import com.attire.wardrobe.data.repository.DressScheduleRepository
 import com.attire.wardrobe.data.repository.DressTemplateRepository
 import com.attire.wardrobe.data.repository.GarmentSetRepository
 import com.attire.wardrobe.data.repository.GarmentWithPhotos
 import com.attire.wardrobe.data.repository.LaundryRepository
 import com.attire.wardrobe.data.repository.OutfitPlanRepository
+import com.attire.wardrobe.data.repository.RuleCustomizationRepository
 import com.attire.wardrobe.data.repository.WardrobeRepository
 import com.attire.wardrobe.data.repository.WearHistoryRepository
 import com.attire.wardrobe.domain.compatibility.OutfitRecommendationEngine
 import com.attire.wardrobe.domain.compatibility.RecommendationRequest
+import com.attire.wardrobe.domain.compatibility.RuleCustomizationState
+import com.attire.wardrobe.domain.outfit.MultiDayPlannerEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -46,6 +56,10 @@ data class PlannerUiState(
     val upcomingPlans: List<PlannedOutfitUi> = emptyList(),
     val templates: List<DressCodeTemplate> = emptyList(),
     val activeGarments: List<GarmentWithPhotos> = emptyList(),
+    val dressSchedules: List<DressSchedule> = emptyList(),
+    val weekStartDateIso: String = LocalDate.now().toString(),
+    val pendingWeeklyPreview: MultiDayPlanResult? = null,
+    val isGeneratingWeek: Boolean = false,
     val statusMessage: String? = null
 )
 
@@ -56,10 +70,16 @@ class PlannerViewModel(
     private val dressTemplateRepository: DressTemplateRepository,
     private val laundryRepository: LaundryRepository,
     private val wearHistoryRepository: WearHistoryRepository,
-    private val recommendationEngine: OutfitRecommendationEngine
+    private val recommendationEngine: OutfitRecommendationEngine,
+    private val dressScheduleRepository: DressScheduleRepository? = null,
+    private val ruleCustomizationRepository: RuleCustomizationRepository? = null
 ) : ViewModel() {
 
     private val statusMessage = MutableStateFlow<String?>(null)
+    private val weekStartDate = MutableStateFlow(LocalDate.now())
+    private val pendingWeeklyPreview = MutableStateFlow<MultiDayPlanResult?>(null)
+    private val isGeneratingWeek = MutableStateFlow(false)
+    private val multiDayPlannerEngine = MultiDayPlannerEngine(recommendationEngine)
 
     val uiState: StateFlow<PlannerUiState> = combine(
         outfitPlanRepository.observeAll(),
@@ -67,6 +87,10 @@ class PlannerViewModel(
         wardrobeRepository.observeArchivedGarmentsWithPhotos(),
         dressTemplateRepository.observeActiveTemplates(),
         laundryRepository.observeAllEvents(),
+        dressScheduleRepository?.observeAll() ?: MutableStateFlow<List<DressSchedule>>(emptyList()),
+        weekStartDate,
+        pendingWeeklyPreview,
+        isGeneratingWeek,
         statusMessage
     ) { values ->
         @Suppress("UNCHECKED_CAST")
@@ -79,7 +103,12 @@ class PlannerViewModel(
         val templates = values[3] as List<DressCodeTemplate>
         @Suppress("UNCHECKED_CAST")
         val events = values[4] as List<AvailabilityEvent>
-        val msg = values[5] as String?
+        @Suppress("UNCHECKED_CAST")
+        val schedules = values[5] as List<DressSchedule>
+        val weekStart = values[6] as LocalDate
+        val preview = values[7] as MultiDayPlanResult?
+        val genWeek = values[8] as Boolean
+        val msg = values[9] as String?
 
         val allGarmentsById = (active + archived).associate { it.garment.id to it.garment }
         val openEventsByGarment = events
@@ -98,6 +127,10 @@ class PlannerViewModel(
             upcomingPlans = uiPlans,
             templates = templates,
             activeGarments = active,
+            dressSchedules = schedules,
+            weekStartDateIso = weekStart.toString(),
+            pendingWeeklyPreview = preview,
+            isGeneratingWeek = genWeek,
             statusMessage = msg
         )
     }.stateIn(
@@ -238,6 +271,133 @@ class PlannerViewModel(
         }
     }
 
+    fun shiftWeek(deltaDays: Long) {
+        weekStartDate.value = weekStartDate.value.plusDays(deltaDays)
+    }
+
+    fun toggleLockPlan(plan: OutfitPlan) {
+        viewModelScope.launch {
+            outfitPlanRepository.savePlan(
+                plan.copy(isLocked = !plan.isLocked, updatedAtEpochMs = System.currentTimeMillis())
+            )
+            statusMessage.value = if (!plan.isLocked) "Locked plan for ${plan.localDateIso}." else "Unlocked plan for ${plan.localDateIso}."
+        }
+    }
+
+    fun generateWeeklyPlanPreview(
+        days: Int = 7,
+        scheduleId: String? = null,
+        regenerateUnlockedOnly: Boolean = false
+    ) {
+        viewModelScope.launch {
+            isGeneratingWeek.value = true
+            val start = weekStartDate.value
+            val result = withContext(Dispatchers.Default) {
+                val templates = dressTemplateRepository.observeActiveTemplates().first()
+                val templatesById = templates.associateBy { it.id }
+                val defaultTemplate = templates.firstOrNull { it.isDefault } ?: templates.firstOrNull()
+                if (defaultTemplate == null) return@withContext null
+
+                val schedule = scheduleId?.let { id -> dressScheduleRepository?.getById(id) }
+                val slots = (0 until days.coerceIn(1, 14)).map { offset ->
+                    val date = start.plusDays(offset.toLong())
+                    val entry = schedule?.entries?.firstOrNull { it.dayOfWeek == date.dayOfWeek.value }
+                    val tpl = entry?.templateId?.let { templatesById[it] } ?: defaultTemplate
+                    DayPlanSlotConfig(
+                        localDateIso = date.toString(),
+                        segment = entry?.segment ?: TimeSegment.ALL_DAY,
+                        template = tpl,
+                        occasion = entry?.occasion
+                    )
+                }
+
+                val wardrobe = wardrobeRepository.observeActiveGarmentsWithPhotos().first().map { it.garment }
+                val sets = garmentSetRepository.observeAllSets().first()
+                val existingPlans = outfitPlanRepository.observeAll().first()
+                val wearHistory = wearHistoryRepository.observeRecentRecords(90).first()
+                val events = laundryRepository.observeAllEvents().first()
+                    .filter { it.actualReturnTimestampEpochMs == null }
+                    .groupBy { it.garmentId }
+                    .mapValues { (_, l) -> l.maxBy { it.eventTimestampEpochMs } }
+                val ruleState = ruleCustomizationRepository?.getCustomizationState() ?: RuleCustomizationState()
+
+                multiDayPlannerEngine.generatePlan(
+                    request = MultiDayPlanRequest(
+                        slots = slots,
+                        wardrobe = wardrobe,
+                        garmentSets = sets,
+                        existingPlans = existingPlans,
+                        actualWearHistory = wearHistory,
+                        openAvailabilityEvents = events,
+                        preserveLockedPlans = true,
+                        preserveExistingPlans = !regenerateUnlockedOnly,
+                        zoneId = ZoneId.systemDefault().id
+                    ),
+                    ruleCustomization = ruleState
+                )
+            }
+            pendingWeeklyPreview.value = result
+            isGeneratingWeek.value = false
+            if (result == null) {
+                statusMessage.value = "No active dress template available."
+            }
+        }
+    }
+
+    fun acceptWeeklyPreview() {
+        val preview = pendingWeeklyPreview.value ?: return
+        viewModelScope.launch {
+            var saved = 0
+            preview.candidates.forEach { c ->
+                val p = c.plan
+                if (p != null && !c.preservedExisting) {
+                    outfitPlanRepository.savePlan(p)
+                    saved++
+                }
+            }
+            pendingWeeklyPreview.value = null
+            statusMessage.value = "Saved $saved planned outfit(s) in ${preview.generationDurationMs} ms."
+        }
+    }
+
+    fun discardWeeklyPreview() {
+        pendingWeeklyPreview.value = null
+    }
+
+    fun saveQuickDressSchedule(name: String, weekdayTemplateIds: Map<Int, String>) {
+        val repo = dressScheduleRepository ?: return
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val scheduleId = UUID.randomUUID().toString()
+            val entries = weekdayTemplateIds.map { (dow, tplId) ->
+                DressScheduleEntry(
+                    scheduleId = scheduleId,
+                    dayOfWeek = dow,
+                    segment = TimeSegment.ALL_DAY,
+                    templateId = tplId
+                )
+            }
+            repo.save(
+                DressSchedule(
+                    id = scheduleId,
+                    name = name.trim().ifBlank { "Weekly Schedule" },
+                    entries = entries,
+                    createdAtEpochMs = now,
+                    updatedAtEpochMs = now
+                )
+            )
+            statusMessage.value = "Saved dress schedule '${name.trim().ifBlank { "Weekly Schedule" }}'."
+        }
+    }
+
+    fun deleteDressSchedule(id: String) {
+        val repo = dressScheduleRepository ?: return
+        viewModelScope.launch {
+            repo.delete(id)
+            statusMessage.value = "Dress schedule deleted."
+        }
+    }
+
     fun clearStatusMessage() {
         statusMessage.value = null
     }
@@ -265,7 +425,9 @@ class PlannerViewModel(
         private val dressTemplateRepository: DressTemplateRepository,
         private val laundryRepository: LaundryRepository,
         private val wearHistoryRepository: WearHistoryRepository,
-        private val recommendationEngine: OutfitRecommendationEngine
+        private val recommendationEngine: OutfitRecommendationEngine,
+        private val dressScheduleRepository: DressScheduleRepository? = null,
+        private val ruleCustomizationRepository: RuleCustomizationRepository? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -277,7 +439,9 @@ class PlannerViewModel(
                 dressTemplateRepository,
                 laundryRepository,
                 wearHistoryRepository,
-                recommendationEngine
+                recommendationEngine,
+                dressScheduleRepository,
+                ruleCustomizationRepository
             ) as T
         }
     }
