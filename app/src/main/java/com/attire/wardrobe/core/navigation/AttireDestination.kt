@@ -36,6 +36,8 @@ object AttireRoutes {
     const val RULE_MANAGEMENT = "rule_management"
     const val DRESS_SCHEDULES = "dress_schedules"
     const val SCHEDULE_IMPORT = "schedule_import"
+    const val APP_HEALTH = "app_health"
+    const val ABOUT = "about"
 
     fun garmentEdit(garmentId: String): String = "garment/edit/$garmentId"
     fun garmentDetails(garmentId: String): String = "garment/details/$garmentId"

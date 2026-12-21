@@ -93,7 +93,10 @@ data class AppearancePreferences(
     val autoBackupFolderLabel: String? = null,
     val lastAutoBackupContentHash: String? = null,
     val lastSuccessfulBackupEpochMs: Long? = null,
-    val lastAutoBackupStatus: String? = null
+    val lastAutoBackupStatus: String? = null,
+    // Phase 6: Onboarding & What's New
+    val hasCompletedOnboarding: Boolean = false,
+    val lastSeenWhatsNewVersion: String? = null
 ) {
     fun customRotationIntervals(): Map<GarmentCategory, Int> {
         if (customRotationIntervalsCsv.isBlank()) return emptyMap()
@@ -167,6 +170,8 @@ class AppearancePreferencesRepository(
         val LAST_AUTO_BACKUP_HASH = stringPreferencesKey("last_auto_backup_hash")
         val LAST_SUCCESSFUL_BACKUP_MS = longPreferencesKey("last_successful_backup_ms")
         val LAST_AUTO_BACKUP_STATUS = stringPreferencesKey("last_auto_backup_status")
+        val HAS_COMPLETED_ONBOARDING = booleanPreferencesKey("has_completed_onboarding")
+        val LAST_SEEN_WHATS_NEW_VERSION = stringPreferencesKey("last_seen_whats_new_version")
     }
 
     val preferencesFlow: Flow<AppearancePreferences> = dataStore.data.map { prefs ->
@@ -217,7 +222,9 @@ class AppearancePreferencesRepository(
             autoBackupFolderLabel = prefs[Keys.AUTO_BACKUP_FOLDER_LABEL],
             lastAutoBackupContentHash = prefs[Keys.LAST_AUTO_BACKUP_HASH],
             lastSuccessfulBackupEpochMs = prefs[Keys.LAST_SUCCESSFUL_BACKUP_MS],
-            lastAutoBackupStatus = prefs[Keys.LAST_AUTO_BACKUP_STATUS]
+            lastAutoBackupStatus = prefs[Keys.LAST_AUTO_BACKUP_STATUS],
+            hasCompletedOnboarding = prefs[Keys.HAS_COMPLETED_ONBOARDING] ?: false,
+            lastSeenWhatsNewVersion = prefs[Keys.LAST_SEEN_WHATS_NEW_VERSION]
         )
     }
 
@@ -427,6 +434,18 @@ class AppearancePreferencesRepository(
             contentHash?.let { prefs[Keys.LAST_AUTO_BACKUP_HASH] = it }
             successTimestampMs?.let { prefs[Keys.LAST_SUCCESSFUL_BACKUP_MS] = it }
             prefs[Keys.LAST_AUTO_BACKUP_STATUS] = statusMessage
+        }
+    }
+
+    suspend fun setHasCompletedOnboarding(completed: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.HAS_COMPLETED_ONBOARDING] = completed
+        }
+    }
+
+    suspend fun setLastSeenWhatsNewVersion(version: String) {
+        dataStore.edit { prefs ->
+            prefs[Keys.LAST_SEEN_WHATS_NEW_VERSION] = version
         }
     }
 }

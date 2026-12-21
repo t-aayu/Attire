@@ -35,6 +35,7 @@
 - [x] `AutomationAndNotificationsScreen`, `BackupRestoreScreen`, Room v6 (`backup_history`, `MIGRATION_5_6`)
 - [x] `PHASE_4_DEVICE_TEST_CHECKLIST.md` & `PHASE_4_TEST_REPORT.md`
 
-## Phase 5 (Awaiting Owner Approval)
-- [ ] Weekly planner, packing assistant & insights (F25–F27)
-- [ ] Optional integrations & advanced rule management (F34–F35)
+## Phase 5 & Phase 6 (v1.0.0)
+- [x] Weekly planner, packing assistant & insights (F25–F27)
+- [x] Optional integrations & advanced rule management (F34–F35)
+- [x] Application Health Centre, Welcome & What's New, Photo orphan cleanup, R8 release build (`1.0.0`, `versionCode = 8`), and `PHASE_6_TEST_REPORT.md`

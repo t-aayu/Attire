@@ -6,8 +6,8 @@ It is designed first for an IAS Officer Trainee at LBSNAA—where daily formal o
 
 ## Current Status
 
-- **Version:** `0.6.0-phase5`
-- **Phase:** Phase 5 — Weekly Planning, Travel Packing & Wardrobe Insights
+- **Version:** `1.0.0`
+- **Phase:** v1.0.0 — Stable Release (Phase 6 Hardening Complete)
 - **Authoritative Specs:**
   - `Attire_Product_Design_and_Technical_Specification.docx` (v1.1)
   - `Attire_Fashion_Intelligence_and_Compatibility_Rulebook.docx` (v1.0)

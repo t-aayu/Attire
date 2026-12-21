@@ -45,10 +45,14 @@ import com.attire.wardrobe.feature.history.HistoryScreen
 import com.attire.wardrobe.feature.history.HistoryViewModel
 import com.attire.wardrobe.feature.insights.WardrobeInsightsScreen
 import com.attire.wardrobe.feature.insights.WardrobeInsightsViewModel
+import com.attire.wardrobe.feature.onboarding.WelcomeDialog
+import com.attire.wardrobe.feature.onboarding.WhatsNewDialog
 import com.attire.wardrobe.feature.planner.PlannerScreen
 import com.attire.wardrobe.feature.planner.PlannerViewModel
 import com.attire.wardrobe.feature.planner.ScheduleImportScreen
 import com.attire.wardrobe.feature.planner.ScheduleImportViewModel
+import com.attire.wardrobe.feature.settings.AboutAttireScreen
+import com.attire.wardrobe.feature.settings.AppHealthScreen
 import com.attire.wardrobe.feature.settings.RuleManagementScreen
 import com.attire.wardrobe.feature.settings.RuleManagementViewModel
 import com.attire.wardrobe.feature.settings.SettingsScreen
@@ -220,6 +224,27 @@ fun AttireShell(
         todayUiState.confirmedWearRecordsForDate.size
     ) {
         WidgetUpdater.refreshAll(appContext)
+    }
+
+    if (!preferences.hasCompletedOnboarding && wardrobeUiState.totalActiveCount == 0 && !todayUiState.isLoading) {
+        WelcomeDialog(
+            onAddFirstGarment = {
+                startupScope.launch { container.appearancePreferencesRepository.setHasCompletedOnboarding(true) }
+                navController.navigate(AttireRoutes.GARMENT_ADD)
+            },
+            onSkip = {
+                startupScope.launch { container.appearancePreferencesRepository.setHasCompletedOnboarding(true) }
+            }
+        )
+    } else if (preferences.hasCompletedOnboarding && preferences.lastSeenWhatsNewVersion != BuildConfig.VERSION_NAME) {
+        WhatsNewDialog(
+            versionName = BuildConfig.VERSION_NAME,
+            onDismiss = {
+                startupScope.launch {
+                    container.appearancePreferencesRepository.setLastSeenWhatsNewVersion(BuildConfig.VERSION_NAME)
+                }
+            }
+        )
     }
 
     Scaffold(
@@ -447,8 +472,23 @@ fun AttireShell(
                     onOpenBackupRestore = { navController.navigate(AttireRoutes.BACKUP_RESTORE) },
                     onOpenInsights = { navController.navigate(AttireRoutes.WARDROBE_INSIGHTS) },
                     onOpenRuleManagement = { navController.navigate(AttireRoutes.RULE_MANAGEMENT) },
-                    onOpenTravel = { navController.navigate(AttireRoutes.TRAVEL) }
+                    onOpenTravel = { navController.navigate(AttireRoutes.TRAVEL) },
+                    onOpenAppHealth = { navController.navigate(AttireRoutes.APP_HEALTH) },
+                    onOpenAbout = { navController.navigate(AttireRoutes.ABOUT) }
                 )
+            }
+
+            composable(AttireRoutes.APP_HEALTH) {
+                AppHealthScreen(
+                    preferences = preferences,
+                    database = container.database,
+                    wardrobeRepository = container.wardrobeRepository,
+                    photoStorageManager = container.photoStorageManager
+                )
+            }
+
+            composable(AttireRoutes.ABOUT) {
+                AboutAttireScreen()
             }
 
             composable(AttireRoutes.TRAVEL) {

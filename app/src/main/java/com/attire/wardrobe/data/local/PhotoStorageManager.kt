@@ -269,6 +269,79 @@ class PhotoStorageManager(private val context: Context) {
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
+    data class PhotoStorageUsage(
+        val photoBytes: Long,
+        val thumbBytes: Long,
+        val cacheBytes: Long
+    )
+
+    suspend fun computeStorageUsage(): PhotoStorageUsage = withContext(Dispatchers.IO) {
+        fun dirSize(dir: File): Long =
+            if (!dir.exists()) 0L else dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        PhotoStorageUsage(
+            photoBytes = dirSize(photosRoot),
+            thumbBytes = dirSize(thumbsRoot),
+            cacheBytes = dirSize(context.cacheDir)
+        )
+    }
+
+    /**
+     * Conservatively removes unreferenced photo/thumbnail files older than [gracePeriodMs]
+     * and stale camera temp files older than 1 hour. Never removes referenced files.
+     */
+    suspend fun cleanupOrphanFiles(
+        referencedRelativePaths: Set<String>,
+        gracePeriodMs: Long = 24 * 60 * 60 * 1000L
+    ): Int = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        var deleted = 0
+        val cutoff = now - gracePeriodMs
+        listOf(photosRoot, thumbsRoot).forEach { root ->
+            if (!root.exists()) return@forEach
+            root.walkTopDown().filter { it.isFile }.forEach { file ->
+                val rel = file.relativeTo(context.filesDir).invariantSeparatorsPath
+                if (rel !in referencedRelativePaths && file.lastModified() < cutoff) {
+                    if (file.delete()) deleted++
+                }
+            }
+        }
+        val camCutoff = now - 60 * 60 * 1000L
+        if (cameraTempDir.exists()) {
+            cameraTempDir.listFiles()?.forEach { file ->
+                if (file.isFile && file.lastModified() < camCutoff && file.delete()) {
+                    deleted++
+                }
+            }
+        }
+        deleted
+    }
+
+    suspend fun regenerateMissingThumbnails(
+        photos: List<GarmentPhoto>
+    ): Int = withContext(Dispatchers.IO) {
+        var regenerated = 0
+        for (photo in photos) {
+            val origFile = resolveFile(photo.relativePath)
+            val thumbRel = photo.thumbnailRelativePath ?: continue
+            val thumbFile = resolveFile(thumbRel)
+            if (origFile.exists() && !thumbFile.exists()) {
+                val bmp = BitmapFactory.decodeFile(origFile.absolutePath) ?: continue
+                try {
+                    val thumb = scaleDownIfNeeded(bmp, THUMB_EDGE_PX, recycleSource = true)
+                    thumbFile.parentFile?.mkdirs()
+                    FileOutputStream(thumbFile).use { out ->
+                        thumb.compress(Bitmap.CompressFormat.JPEG, 85, out)
+                    }
+                    if (!thumb.isRecycled) thumb.recycle()
+                    regenerated++
+                } catch (_: Exception) {
+                    if (!bmp.isRecycled) bmp.recycle()
+                }
+            }
+        }
+        regenerated
+    }
+
     companion object {
         private const val TAG = "PhotoStorageManager"
         const val MAX_PHOTO_EDGE_PX = 1600

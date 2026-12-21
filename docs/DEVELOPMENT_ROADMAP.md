@@ -8,7 +8,7 @@
 | Phase 2.1 | WeatherAPI integration, hourly forecast processing, foreground refresh, caching and automatic weather-aware outfit recommendations | Complete |
 | Phase 3 | Wear history, laundry management, rotation and personal preference learning | Complete |
 | Phase 4 | Automation, notifications, home screen widgets, launcher shortcuts, and portable/automatic backup & restore | Complete |
-| Phase 5 | Weekly planning, packing assistant, insights and optional integrations | Complete (pending owner device sign-off) |
-| Phase 6 | Application hardening and v1.0 release | Not started |
+| Phase 5 | Weekly planning, packing assistant, insights and optional integrations | Complete |
+| Phase 6 | Application hardening and v1.0 release | Complete (pending owner device acceptance) |
 
 > Note: WeatherAPI free-plan forecasts cover up to 3 days; future weekly planning (Phase 5) will gracefully fall back to manual weather or unknown-weather handling for dates beyond forecast coverage.
