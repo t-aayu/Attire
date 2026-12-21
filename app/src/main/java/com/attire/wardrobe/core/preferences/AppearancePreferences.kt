@@ -14,12 +14,14 @@ import com.attire.wardrobe.core.model.ColdTolerance
 import com.attire.wardrobe.core.model.ExposureLevel
 import com.attire.wardrobe.core.model.GarmentCategory
 import com.attire.wardrobe.core.model.NotificationPrivacyMode
+import com.attire.wardrobe.core.model.ReusabilityConfig
 import com.attire.wardrobe.core.model.RotationPreferenceMode
 import com.attire.wardrobe.core.model.StyleProfile
 import com.attire.wardrobe.core.model.TimeSegment
 import com.attire.wardrobe.core.model.WeatherConnectionStatus
 import com.attire.wardrobe.core.model.WeatherRefreshInterval
 import com.attire.wardrobe.core.model.WidgetPrivacyMode
+import com.attire.wardrobe.core.model.WorkingEnvironment
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -96,8 +98,39 @@ data class AppearancePreferences(
     val lastAutoBackupStatus: String? = null,
     // Phase 6: Onboarding & What's New
     val hasCompletedOnboarding: Boolean = false,
-    val lastSeenWhatsNewVersion: String? = null
+    val lastSeenWhatsNewVersion: String? = null,
+    // Reusability & Layering Update
+    val reusabilityEnabled: Boolean = true,
+    val permapressCoveredLimit: Int = 3,
+    val permapressExposedLimit: Int = 2,
+    val regularCoveredLimit: Int = 2,
+    val regularExposedLimit: Int = 1,
+    val bareShirtLimit: Int = 1,
+    val unknownCoveredLimit: Int = 2,
+    val unknownExposedLimit: Int = 1,
+    val trouserCleanIndoorLimit: Int = 3,
+    val trouserNormalMixedLimit: Int = 2,
+    val trouserDustyFieldLimit: Int = 1,
+    val trouserCustomLimit: Int = 2,
+    val defaultWorkingEnvironment: WorkingEnvironment = WorkingEnvironment.NORMAL_MIXED,
+    val overcoatRemovedIndoors: Boolean = true
 ) {
+    fun toReusabilityConfig(): ReusabilityConfig = ReusabilityConfig(
+        enabled = reusabilityEnabled,
+        permapressCoveredLimit = permapressCoveredLimit,
+        permapressExposedLimit = permapressExposedLimit,
+        regularCoveredLimit = regularCoveredLimit,
+        regularExposedLimit = regularExposedLimit,
+        bareShirtLimit = bareShirtLimit,
+        unknownCoveredLimit = unknownCoveredLimit,
+        unknownExposedLimit = unknownExposedLimit,
+        trouserCleanIndoorLimit = trouserCleanIndoorLimit,
+        trouserNormalMixedLimit = trouserNormalMixedLimit,
+        trouserDustyFieldLimit = trouserDustyFieldLimit,
+        trouserCustomLimit = trouserCustomLimit,
+        defaultWorkingEnvironment = defaultWorkingEnvironment,
+        overcoatRemovedIndoors = overcoatRemovedIndoors
+    )
     fun customRotationIntervals(): Map<GarmentCategory, Int> {
         if (customRotationIntervalsCsv.isBlank()) return emptyMap()
         return customRotationIntervalsCsv.split(",").mapNotNull { entry ->
@@ -172,6 +205,17 @@ class AppearancePreferencesRepository(
         val LAST_AUTO_BACKUP_STATUS = stringPreferencesKey("last_auto_backup_status")
         val HAS_COMPLETED_ONBOARDING = booleanPreferencesKey("has_completed_onboarding")
         val LAST_SEEN_WHATS_NEW_VERSION = stringPreferencesKey("last_seen_whats_new_version")
+        val REUSABILITY_ENABLED = booleanPreferencesKey("reusability_enabled")
+        val PERMAPRESS_COVERED_LIMIT = intPreferencesKey("permapress_covered_limit")
+        val PERMAPRESS_EXPOSED_LIMIT = intPreferencesKey("permapress_exposed_limit")
+        val REGULAR_COVERED_LIMIT = intPreferencesKey("regular_covered_limit")
+        val REGULAR_EXPOSED_LIMIT = intPreferencesKey("regular_exposed_limit")
+        val TROUSER_CLEAN_INDOOR_LIMIT = intPreferencesKey("trouser_clean_indoor_limit")
+        val TROUSER_NORMAL_MIXED_LIMIT = intPreferencesKey("trouser_normal_mixed_limit")
+        val TROUSER_DUSTY_FIELD_LIMIT = intPreferencesKey("trouser_dusty_field_limit")
+        val TROUSER_CUSTOM_LIMIT = intPreferencesKey("trouser_custom_limit")
+        val DEFAULT_WORKING_ENV = stringPreferencesKey("default_working_env")
+        val OVERCOAT_REMOVED_INDOORS = booleanPreferencesKey("overcoat_removed_indoors")
     }
 
     val preferencesFlow: Flow<AppearancePreferences> = dataStore.data.map { prefs ->
@@ -224,7 +268,18 @@ class AppearancePreferencesRepository(
             lastSuccessfulBackupEpochMs = prefs[Keys.LAST_SUCCESSFUL_BACKUP_MS],
             lastAutoBackupStatus = prefs[Keys.LAST_AUTO_BACKUP_STATUS],
             hasCompletedOnboarding = prefs[Keys.HAS_COMPLETED_ONBOARDING] ?: false,
-            lastSeenWhatsNewVersion = prefs[Keys.LAST_SEEN_WHATS_NEW_VERSION]
+            lastSeenWhatsNewVersion = prefs[Keys.LAST_SEEN_WHATS_NEW_VERSION],
+            reusabilityEnabled = prefs[Keys.REUSABILITY_ENABLED] ?: true,
+            permapressCoveredLimit = prefs[Keys.PERMAPRESS_COVERED_LIMIT] ?: 3,
+            permapressExposedLimit = prefs[Keys.PERMAPRESS_EXPOSED_LIMIT] ?: 2,
+            regularCoveredLimit = prefs[Keys.REGULAR_COVERED_LIMIT] ?: 2,
+            regularExposedLimit = prefs[Keys.REGULAR_EXPOSED_LIMIT] ?: 1,
+            trouserCleanIndoorLimit = prefs[Keys.TROUSER_CLEAN_INDOOR_LIMIT] ?: 3,
+            trouserNormalMixedLimit = prefs[Keys.TROUSER_NORMAL_MIXED_LIMIT] ?: 2,
+            trouserDustyFieldLimit = prefs[Keys.TROUSER_DUSTY_FIELD_LIMIT] ?: 1,
+            trouserCustomLimit = prefs[Keys.TROUSER_CUSTOM_LIMIT] ?: 2,
+            defaultWorkingEnvironment = WorkingEnvironment.fromCode(prefs[Keys.DEFAULT_WORKING_ENV]),
+            overcoatRemovedIndoors = prefs[Keys.OVERCOAT_REMOVED_INDOORS] ?: true
         )
     }
 
@@ -446,6 +501,22 @@ class AppearancePreferencesRepository(
     suspend fun setLastSeenWhatsNewVersion(version: String) {
         dataStore.edit { prefs ->
             prefs[Keys.LAST_SEEN_WHATS_NEW_VERSION] = version
+        }
+    }
+
+    suspend fun updateReusabilityConfig(config: ReusabilityConfig) {
+        dataStore.edit { prefs ->
+            prefs[Keys.REUSABILITY_ENABLED] = config.enabled
+            prefs[Keys.PERMAPRESS_COVERED_LIMIT] = config.permapressCoveredLimit
+            prefs[Keys.PERMAPRESS_EXPOSED_LIMIT] = config.permapressExposedLimit
+            prefs[Keys.REGULAR_COVERED_LIMIT] = config.regularCoveredLimit
+            prefs[Keys.REGULAR_EXPOSED_LIMIT] = config.regularExposedLimit
+            prefs[Keys.TROUSER_CLEAN_INDOOR_LIMIT] = config.trouserCleanIndoorLimit
+            prefs[Keys.TROUSER_NORMAL_MIXED_LIMIT] = config.trouserNormalMixedLimit
+            prefs[Keys.TROUSER_DUSTY_FIELD_LIMIT] = config.trouserDustyFieldLimit
+            prefs[Keys.TROUSER_CUSTOM_LIMIT] = config.trouserCustomLimit
+            prefs[Keys.DEFAULT_WORKING_ENV] = config.defaultWorkingEnvironment.code
+            prefs[Keys.OVERCOAT_REMOVED_INDOORS] = config.overcoatRemovedIndoors
         }
     }
 }

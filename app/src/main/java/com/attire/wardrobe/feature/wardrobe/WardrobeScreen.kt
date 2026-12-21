@@ -644,7 +644,7 @@ private fun CategoryFilterChipRow(
                 label = { Text("All") }
             )
         }
-        items(GarmentCategory.entries, key = { it.code }) { category ->
+        items(GarmentCategory.activeEntries, key = { it.code }) { category ->
             FilterChip(
                 selected = selectedCategory == category,
                 onClick = {

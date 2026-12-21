@@ -31,6 +31,7 @@ data class WearRecordEntity(
     val weatherTempC: Double?,
     val weatherConditionText: String?,
     val weatherPlaceName: String?,
+    val workingEnvironmentCode: String? = null,
     val sourceCode: String,
     val createdAtEpochMs: Long,
     val updatedAtEpochMs: Long

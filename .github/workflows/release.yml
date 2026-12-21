@@ -12,6 +12,7 @@ on:
     tags:
       - "phase-*"
       - "v0.0.*"
+      - "v1.*"
 
 permissions:
   contents: write
@@ -30,31 +31,44 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             PHASE="${{ github.event.inputs.phase }}"
+            if ! [[ "$PHASE" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+              echo "Phase must be a non-negative number (e.g. 2, 2.1, 3), got: $PHASE"
+              exit 1
+            fi
+            APK_NAME="attire-phase-${PHASE}-v0.0.${PHASE}.apk"
+            TAG_NAME="phase-${PHASE}-v0.0.${PHASE}"
+            RELEASE_TITLE="Attire Phase ${PHASE} (v0.0.${PHASE})"
+            RELEASE_NOTES="Automated Phase ${PHASE} build (\`${APK_NAME}\`)."
           else
             REF_NAME="${{ github.ref_name }}"
-            if [[ "$REF_NAME" =~ ^phase-([0-9]+(\.[0-9]+)?) ]]; then
+            if [[ "$REF_NAME" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]] && [[ ! "$REF_NAME" =~ ^v0\.0\. ]]; then
+              VERSION="${BASH_REMATCH[1]}"
+              APK_NAME="attire-v${VERSION}.apk"
+              TAG_NAME="v${VERSION}"
+              RELEASE_TITLE="Attire v${VERSION}"
+              RELEASE_NOTES="Automated release build for Attire v${VERSION} (\`${APK_NAME}\`)."
+            elif [[ "$REF_NAME" =~ ^phase-([0-9]+(\.[0-9]+)?) ]]; then
               PHASE="${BASH_REMATCH[1]}"
+              APK_NAME="attire-phase-${PHASE}-v0.0.${PHASE}.apk"
+              TAG_NAME="phase-${PHASE}-v0.0.${PHASE}"
+              RELEASE_TITLE="Attire Phase ${PHASE} (v0.0.${PHASE})"
+              RELEASE_NOTES="Automated Phase ${PHASE} build (\`${APK_NAME}\`)."
             elif [[ "$REF_NAME" =~ ^v0\.0\.([0-9]+(\.[0-9]+)?) ]]; then
               PHASE="${BASH_REMATCH[1]}"
+              APK_NAME="attire-phase-${PHASE}-v0.0.${PHASE}.apk"
+              TAG_NAME="phase-${PHASE}-v0.0.${PHASE}"
+              RELEASE_TITLE="Attire Phase ${PHASE} (v0.0.${PHASE})"
+              RELEASE_NOTES="Automated Phase ${PHASE} build (\`${APK_NAME}\`)."
             else
-              echo "Unsupported tag format: $REF_NAME (expected phase-<x> or v0.0.<x>)"
+              echo "Unsupported tag format: $REF_NAME (expected v1.x.x, phase-<x>, or v0.0.<x>)"
               exit 1
             fi
           fi
 
-          if ! [[ "$PHASE" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
-            echo "Phase must be a non-negative number (e.g. 2, 2.1, 3), got: $PHASE"
-            exit 1
-          fi
-
-          APK_NAME="attire-phase-${PHASE}-v0.0.${PHASE}.apk"
-          TAG_NAME="phase-${PHASE}-v0.0.${PHASE}"
-          RELEASE_TITLE="Attire Phase ${PHASE} (v0.0.${PHASE})"
-
-          echo "phase=${PHASE}" >> "$GITHUB_OUTPUT"
           echo "apk_name=${APK_NAME}" >> "$GITHUB_OUTPUT"
           echo "tag_name=${TAG_NAME}" >> "$GITHUB_OUTPUT"
           echo "release_title=${RELEASE_TITLE}" >> "$GITHUB_OUTPUT"
+          echo "release_notes=${RELEASE_NOTES}" >> "$GITHUB_OUTPUT"
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -109,6 +123,6 @@ jobs:
           else
             gh release create "$TAG" "$APK" \
               --title "$TITLE" \
-              --notes "Automated Phase ${{ steps.meta.outputs.phase }} build (\`${{ steps.meta.outputs.apk_name }}\`)." \
+              --notes "${{ steps.meta.outputs.release_notes }}" \
               --target "${{ github.sha }}"
           fi

@@ -28,6 +28,7 @@ import com.attire.wardrobe.core.model.TimeSegment
 import com.attire.wardrobe.core.model.WearItemSnapshot
 import com.attire.wardrobe.core.model.WearRecord
 import com.attire.wardrobe.core.model.WearRecordSource
+import com.attire.wardrobe.core.model.WorkingEnvironment
 
 fun WearRecordWithItems.toDomain(): WearRecord = WearRecord(
     id = record.id,
@@ -56,6 +57,7 @@ fun WearRecordWithItems.toDomain(): WearRecord = WearRecord(
     weatherTempC = record.weatherTempC,
     weatherConditionText = record.weatherConditionText,
     weatherPlaceName = record.weatherPlaceName,
+    workingEnvironment = record.workingEnvironmentCode?.let(WorkingEnvironment::fromCode),
     source = WearRecordSource.fromCode(record.sourceCode),
     createdAtEpochMs = record.createdAtEpochMs,
     updatedAtEpochMs = record.updatedAtEpochMs
@@ -77,6 +79,7 @@ fun WearRecord.toEntity(): WearRecordEntity = WearRecordEntity(
     weatherTempC = weatherTempC,
     weatherConditionText = weatherConditionText,
     weatherPlaceName = weatherPlaceName,
+    workingEnvironmentCode = workingEnvironment?.code,
     sourceCode = source.code,
     createdAtEpochMs = createdAtEpochMs,
     updatedAtEpochMs = updatedAtEpochMs

@@ -15,6 +15,7 @@ import com.attire.wardrobe.core.model.GarmentPattern
 import com.attire.wardrobe.core.model.GarmentPhoto
 import com.attire.wardrobe.core.model.GarmentSet
 import com.attire.wardrobe.core.model.GarmentWarmth
+import com.attire.wardrobe.core.model.ShirtIroningType
 import com.attire.wardrobe.data.local.PhotoStorageManager
 import com.attire.wardrobe.data.repository.GarmentSetRepository
 import com.attire.wardrobe.data.repository.WardrobeRepository
@@ -56,6 +57,7 @@ data class GarmentEditorUiState(
     val careNotes: String = "",
     val notes: String = "",
     val setId: String? = null,
+    val shirtIroningType: ShirtIroningType = ShirtIroningType.UNKNOWN,
     val photos: List<GarmentPhoto> = emptyList(),
     val availableSets: List<GarmentSet> = emptyList(),
     val existingNames: List<String> = emptyList(),
@@ -115,6 +117,7 @@ class GarmentEditorViewModel(
                         careNotes = g.careNotes.orEmpty(),
                         notes = g.notes.orEmpty(),
                         setId = g.setId,
+                        shirtIroningType = g.shirtIroningType ?: ShirtIroningType.UNKNOWN,
                         photos = existing.photos,
                         availableSets = sets,
                         existingNames = existingNames,
@@ -452,6 +455,7 @@ class GarmentEditorViewModel(
                 careNotes = current.careNotes.trim().ifEmpty { null },
                 notes = current.notes.trim().ifEmpty { null },
                 setId = current.setId,
+                shirtIroningType = if (current.category == GarmentCategory.SHIRT) current.shirtIroningType else null,
                 availabilityUpdatedAtEpochMs = now,
                 createdAtEpochMs = current.createdAtEpochMs,
                 updatedAtEpochMs = now,
@@ -506,6 +510,10 @@ class GarmentEditorViewModel(
 
     fun dismissError() {
         _uiState.value = _uiState.value.copy(errorMessage = null)
+    }
+
+    fun selectShirtIroningType(type: ShirtIroningType) {
+        updateState { it.copy(shirtIroningType = type) }
     }
 
     private fun updateAndRefreshName(transform: (GarmentEditorUiState) -> GarmentEditorUiState) {

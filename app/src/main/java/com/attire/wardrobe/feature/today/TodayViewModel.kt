@@ -42,6 +42,7 @@ import com.attire.wardrobe.data.repository.FeedbackRepository
 import com.attire.wardrobe.data.repository.GarmentSetRepository
 import com.attire.wardrobe.data.repository.GarmentWithPhotos
 import com.attire.wardrobe.data.repository.LaundryRepository
+import com.attire.wardrobe.data.repository.MaintenanceRepository
 import com.attire.wardrobe.data.repository.OutfitPlanRepository
 import com.attire.wardrobe.data.repository.RuleCustomizationRepository
 import com.attire.wardrobe.data.repository.SelectedOutfitRepository
@@ -69,6 +70,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -143,7 +145,8 @@ class TodayViewModel(
     private val interactionEngine: OutfitInteractionEngine,
     val photoStorageManager: PhotoStorageManager,
     private val tripRepository: TripRepository? = null,
-    private val ruleCustomizationRepository: RuleCustomizationRepository? = null
+    private val ruleCustomizationRepository: RuleCustomizationRepository? = null,
+    private val maintenanceRepository: MaintenanceRepository? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(TodayUiState())
@@ -538,15 +541,22 @@ class TodayViewModel(
                 snapshotState.wardrobeById.values.map { it.garment }
             }
             val ruleCustomization = ruleCustomizationRepository?.getCustomizationState() ?: RuleCustomizationState()
+            val prefs = preferencesRepository.preferencesFlow.first()
+            val maintenanceEvents = maintenanceRepository?.getAll().orEmpty()
             val request = RecommendationRequest(
                 wardrobe = scopedWardrobe,
                 garmentSets = snapshotState.sets,
                 template = snapshotState.activeTemplate,
-                context = context,
+                context = context.copy(
+                    workingEnvironment = prefs.defaultWorkingEnvironment,
+                    overcoatRemovedIndoors = prefs.overcoatRemovedIndoors
+                ),
                 wearHistory = snapshotState.wearHistory,
+                maintenanceEvents = maintenanceEvents,
                 feedback = snapshotState.feedbackList,
                 favouriteOutfits = snapshotState.favouriteOutfits,
                 rotationConfig = snapshotState.rotationConfig,
+                reusabilityConfig = prefs.toReusabilityConfig(),
                 preferenceLearningEnabled = snapshotState.preferenceLearningEnabled,
                 ruleCustomization = ruleCustomization
             )
@@ -925,7 +935,8 @@ class TodayViewModel(
         private val interactionEngine: OutfitInteractionEngine,
         private val photoStorageManager: PhotoStorageManager,
         private val tripRepository: TripRepository? = null,
-        private val ruleCustomizationRepository: RuleCustomizationRepository? = null
+        private val ruleCustomizationRepository: RuleCustomizationRepository? = null,
+        private val maintenanceRepository: MaintenanceRepository? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
@@ -946,7 +957,8 @@ class TodayViewModel(
                 interactionEngine = interactionEngine,
                 photoStorageManager = photoStorageManager,
                 tripRepository = tripRepository,
-                ruleCustomizationRepository = ruleCustomizationRepository
+                ruleCustomizationRepository = ruleCustomizationRepository,
+                maintenanceRepository = maintenanceRepository
             ) as T
         }
     }

@@ -90,6 +90,12 @@ class SettingsViewModel(
         }
     }
 
+    fun updateReusabilityConfig(config: com.attire.wardrobe.core.model.ReusabilityConfig) {
+        viewModelScope.launch {
+            preferencesRepository.updateReusabilityConfig(config)
+        }
+    }
+
     fun setPostWearPromptEnabled(enabled: Boolean) {
         viewModelScope.launch {
             preferencesRepository.setPostWearPromptEnabled(enabled)

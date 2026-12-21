@@ -227,7 +227,12 @@ fun GarmentEditorScreen(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                GarmentCategory.entries.forEach { category ->
+                val categoriesToShow = if (uiState.category == GarmentCategory.WAISTCOAT) {
+                    GarmentCategory.activeEntries + GarmentCategory.WAISTCOAT
+                } else {
+                    GarmentCategory.activeEntries
+                }
+                categoriesToShow.forEach { category ->
                     FilterChip(
                         selected = uiState.category == category,
                         onClick = { viewModel.selectCategory(category) },
@@ -406,6 +411,22 @@ fun GarmentEditorScreen(
                                 }
                             }
                         }
+                    }
+                }
+            }
+
+            if (uiState.category == GarmentCategory.SHIRT) {
+                SectionHeader(title = "Shirt Ironing Type")
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    com.attire.wardrobe.core.model.ShirtIroningType.entries.forEach { ironingType ->
+                        FilterChip(
+                            selected = uiState.shirtIroningType == ironingType,
+                            onClick = { viewModel.selectShirtIroningType(ironingType) },
+                            label = { Text(ironingType.displayName) }
+                        )
                     }
                 }
             }

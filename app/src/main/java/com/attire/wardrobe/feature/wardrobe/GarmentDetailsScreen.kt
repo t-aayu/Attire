@@ -94,7 +94,12 @@ fun GarmentDetailsScreen(
     onArchive: () -> Unit,
     onRestore: () -> Unit,
     onDeletePermanently: () -> Unit,
-    onOpenSets: () -> Unit
+    onOpenSets: () -> Unit,
+    wearCounters: com.attire.wardrobe.core.model.GarmentWearCounters? = null,
+    reusabilityConfig: com.attire.wardrobe.core.model.ReusabilityConfig = com.attire.wardrobe.core.model.ReusabilityConfig(),
+    onMarkIroned: () -> Unit = {},
+    onMarkClean: () -> Unit = {},
+    onMarkReusable: () -> Unit = {}
 ) {
     var zoomPhoto by remember { mutableStateOf<GarmentPhoto?>(null) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
@@ -284,6 +289,63 @@ fun GarmentDetailsScreen(
                                 label = { Text(status.displayName) }
                             )
                         }
+                }
+            }
+
+            // Reusability & Maintenance (Shirts, Trousers, and general cleaning)
+            if (wearCounters != null) {
+                HorizontalDivider()
+                Text("Reusability & Maintenance", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+                ElevatedCard(
+                    colors = CardDefaults.elevatedCardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        DetailRow("Condition", g.condition.displayName)
+                        DetailRow("Worn since cleaning", "${wearCounters.wearsSinceCleaning}")
+                        if (g.category == com.attire.wardrobe.core.model.GarmentCategory.SHIRT) {
+                            DetailRow("Ironing type", (g.shirtIroningType ?: com.attire.wardrobe.core.model.ShirtIroningType.UNKNOWN).displayName)
+                            DetailRow("Worn since ironing", "${wearCounters.wearsSinceIroning}")
+                            val nehruEval = com.attire.wardrobe.domain.compatibility.ReusabilityEvaluator.evaluateShirtForCombination(
+                                shirt = g,
+                                counters = wearCounters,
+                                sleevesCovered = false,
+                                hasNehruLayer = true,
+                                config = reusabilityConfig
+                            )
+                            val blazerEval = com.attire.wardrobe.domain.compatibility.ReusabilityEvaluator.evaluateShirtForCombination(
+                                shirt = g,
+                                counters = wearCounters,
+                                sleevesCovered = true,
+                                hasNehruLayer = false,
+                                config = reusabilityConfig
+                            )
+                            DetailRow(
+                                "With Nehru Jacket",
+                                if (nehruEval.remainingWears > 0) "${nehruEval.remainingWears} wear(s) remaining" else "Needs ironing"
+                            )
+                            DetailRow(
+                                "With Blazer / Suit",
+                                if (blazerEval.remainingWears > 0) "${blazerEval.remainingWears} wear(s) remaining" else "Needs ironing"
+                            )
+                        }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (g.category == com.attire.wardrobe.core.model.GarmentCategory.SHIRT) {
+                                OutlinedButton(onClick = onMarkIroned) { Text("Mark as Ironed") }
+                            }
+                            OutlinedButton(onClick = onMarkClean) { Text("Mark as Clean") }
+                            OutlinedButton(onClick = onMarkReusable) { Text("Mark Reusable") }
+                        }
+                    }
                 }
             }
 

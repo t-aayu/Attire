@@ -18,6 +18,7 @@ import com.attire.wardrobe.core.database.DressTemplateSlotEntity
 import com.attire.wardrobe.core.database.FavouriteOutfitEntity
 import com.attire.wardrobe.core.database.FavouriteOutfitItemEntity
 import com.attire.wardrobe.core.database.GarmentEntity
+import com.attire.wardrobe.core.database.GarmentMaintenanceEventEntity
 import com.attire.wardrobe.core.database.GarmentPhotoEntity
 import com.attire.wardrobe.core.database.GarmentSetEntity
 import com.attire.wardrobe.core.database.GarmentSetMemberEntity
@@ -466,7 +467,7 @@ class BackupArchiveManager(
         val manifest = BackupManifest(
             formatVersion = BackupManifest.CURRENT_FORMAT_VERSION,
             appVersion = BuildConfig.VERSION_NAME,
-            dbSchemaVersion = 7,
+            dbSchemaVersion = 9,
             rulePackVersion = AppVersionInfo.RULEBOOK_VERSION,
             createdAtEpochMs = now,
             isEncrypted = encrypt,
@@ -865,6 +866,7 @@ class BackupArchiveManager(
         sqlDb.execSQL("DELETE FROM favourite_outfits")
         sqlDb.execSQL("DELETE FROM wear_record_items")
         sqlDb.execSQL("DELETE FROM wear_records")
+        sqlDb.execSQL("DELETE FROM garment_maintenance_events")
         sqlDb.execSQL("DELETE FROM packing_items")
         sqlDb.execSQL("DELETE FROM trip_activities")
         sqlDb.execSQL("DELETE FROM trips")
@@ -936,6 +938,9 @@ class BackupArchiveManager(
         }
         parsed.phase5.importedRulePacks.forEach { database.ruleCustomizationDao().upsertImportedRulePack(it.toEntity()) }
         parsed.phase5.importSourceRecords.forEach { database.importSourceDao().upsert(it.toEntity()) }
+        if (parsed.phase5.maintenanceEvents.isNotEmpty()) {
+            database.maintenanceEventDao().upsertAll(parsed.phase5.maintenanceEvents.map { it.toEntity() })
+        }
     }
 
     private suspend fun mergeParsedData(
@@ -1073,6 +1078,12 @@ class BackupArchiveManager(
             database.importSourceDao().upsert(it.toEntity())
         }
 
+        val existingMaintIds = database.maintenanceEventDao().getAll().map { it.id }.toSet()
+        val newMaint = parsed.phase5.maintenanceEvents.filter { it.id !in existingMaintIds }
+        if (newMaint.isNotEmpty()) {
+            database.maintenanceEventDao().upsertAll(newMaint.map { it.toEntity() })
+        }
+
         return Triple(newCount, identicalCount, conflictCount)
     }
 
@@ -1112,6 +1123,21 @@ class BackupArchiveManager(
         )
         preferencesRepository.setBackgroundWeatherInterval(BackgroundWeatherInterval.fromCode(settings.backgroundWeatherIntervalCode))
         preferencesRepository.setWidgetPrivacyMode(WidgetPrivacyMode.fromCode(settings.widgetPrivacyModeCode))
+        preferencesRepository.updateReusabilityConfig(
+            com.attire.wardrobe.core.model.ReusabilityConfig(
+                enabled = settings.reusabilityEnabled,
+                permapressCoveredLimit = settings.permapressCoveredLimit,
+                permapressExposedLimit = settings.permapressExposedLimit,
+                regularCoveredLimit = settings.regularCoveredLimit,
+                regularExposedLimit = settings.regularExposedLimit,
+                trouserCleanIndoorLimit = settings.trouserCleanIndoorLimit,
+                trouserNormalMixedLimit = settings.trouserNormalMixedLimit,
+                trouserDustyFieldLimit = settings.trouserDustyFieldLimit,
+                trouserCustomLimit = settings.trouserCustomLimit,
+                defaultWorkingEnvironment = com.attire.wardrobe.core.model.WorkingEnvironment.fromCode(settings.defaultWorkingEnvironmentCode),
+                overcoatRemovedIndoors = settings.overcoatRemovedIndoors
+            )
+        )
     }
 
     private data class ArchiveSnapshot(
@@ -1153,6 +1179,7 @@ class BackupArchiveManager(
         val matrixOverrides = database.ruleCustomizationDao().getAllMatrixOverrides()
         val importedRulePacks = database.ruleCustomizationDao().getAllImportedRulePacks()
         val importSourceRecords = database.importSourceDao().getAll()
+        val maintenanceEvents = database.maintenanceEventDao().getAll()
 
         return ArchiveSnapshot(
             garments = BackupGarmentsPayload(
@@ -1246,6 +1273,7 @@ class BackupArchiveManager(
                     weatherTempC = wr.record.weatherTempC,
                     weatherConditionText = wr.record.weatherConditionText,
                     weatherPlaceName = wr.record.weatherPlaceName,
+                    workingEnvironmentCode = wr.record.workingEnvironmentCode,
                     sourceCode = wr.record.sourceCode,
                     createdAtEpochMs = wr.record.createdAtEpochMs,
                     updatedAtEpochMs = wr.record.updatedAtEpochMs,
@@ -1331,7 +1359,18 @@ class BackupArchiveManager(
                 notificationPrivacyModeCode = prefs.notificationPrivacyMode.code,
                 reminderWeekdaysCsv = prefs.reminderWeekdaysCsv,
                 backgroundWeatherIntervalCode = prefs.backgroundWeatherInterval.code,
-                widgetPrivacyModeCode = prefs.widgetPrivacyMode.code
+                widgetPrivacyModeCode = prefs.widgetPrivacyMode.code,
+                reusabilityEnabled = prefs.reusabilityEnabled,
+                permapressCoveredLimit = prefs.permapressCoveredLimit,
+                permapressExposedLimit = prefs.permapressExposedLimit,
+                regularCoveredLimit = prefs.regularCoveredLimit,
+                regularExposedLimit = prefs.regularExposedLimit,
+                trouserCleanIndoorLimit = prefs.trouserCleanIndoorLimit,
+                trouserNormalMixedLimit = prefs.trouserNormalMixedLimit,
+                trouserDustyFieldLimit = prefs.trouserDustyFieldLimit,
+                trouserCustomLimit = prefs.trouserCustomLimit,
+                defaultWorkingEnvironmentCode = prefs.defaultWorkingEnvironment.code,
+                overcoatRemovedIndoors = prefs.overcoatRemovedIndoors
             ),
             phase5 = BackupPhase5Payload(
                 dressSchedules = schedules.map { s ->
@@ -1373,6 +1412,9 @@ class BackupArchiveManager(
                 },
                 importSourceRecords = importSourceRecords.map { r ->
                     BackupImportSourceRecord(r.id, r.sourceTypeCode, r.sourceIdentifier, r.sourceHash, r.summary, r.importedCount, r.importedAtEpochMs)
+                },
+                maintenanceEvents = maintenanceEvents.map { m ->
+                    BackupMaintenanceEvent(m.id, m.garmentId, m.eventTypeCode, m.timestampEpochMs, m.alsoMarkedPresentable, m.notes)
                 }
             )
         )
@@ -1443,21 +1485,23 @@ data class StorageUsageSummary(
 )
 
 private fun GarmentEntity.toBackup() = BackupGarment(
-    id, categoryCode, subtype, displayName, availabilityCode, isFavourite,
+    id, categoryCode, subtype, displayName, availabilityCode, conditionCode, isFavourite,
     primaryColorCode, primaryColorSourceCode, primaryColorConfirmed, primaryColorSampledRgb,
     primaryColorDetectionVersion, secondaryColorCode, secondaryColorSourceCode,
     secondaryColorConfirmed, secondaryColorSampledRgb, patternCode, warmthCode,
     formalityTagsCsv, brand, fabricOrTexture, seasonTagsCsv, fit, isWaterproof,
-    careNotes, notes, setId, availabilityUpdatedAtEpochMs, createdAtEpochMs, updatedAtEpochMs, archivedAtEpochMs
+    careNotes, notes, setId, shirtIroningTypeCode, customMaxWearsSinceCleaning, customMaxWearsSinceIroning,
+    availabilityUpdatedAtEpochMs, createdAtEpochMs, updatedAtEpochMs, archivedAtEpochMs
 )
 
 private fun BackupGarment.toEntity() = GarmentEntity(
-    id, categoryCode, subtype, displayName, availabilityCode, isFavourite,
+    id, categoryCode, subtype, displayName, availabilityCode, conditionCode, isFavourite,
     primaryColorCode, primaryColorSourceCode, primaryColorConfirmed, primaryColorSampledRgb,
     primaryColorDetectionVersion, secondaryColorCode, secondaryColorSourceCode,
     secondaryColorConfirmed, secondaryColorSampledRgb, patternCode, warmthCode,
     formalityTagsCsv, brand, fabricOrTexture, seasonTagsCsv, fit, isWaterproof,
-    careNotes, notes, setId, availabilityUpdatedAtEpochMs, createdAtEpochMs, updatedAtEpochMs, archivedAtEpochMs
+    careNotes, notes, setId, shirtIroningTypeCode, customMaxWearsSinceCleaning, customMaxWearsSinceIroning,
+    availabilityUpdatedAtEpochMs, createdAtEpochMs, updatedAtEpochMs, archivedAtEpochMs
 )
 
 private fun BackupGarmentPhoto.toEntity() = GarmentPhotoEntity(
@@ -1493,7 +1537,7 @@ private fun BackupSelectedOutfitItem.toEntity() = SelectedOutfitItemEntity(
 private fun BackupWearRecord.toEntity() = WearRecordEntity(
     id, localDateIso, zoneId, segmentCode, wornAtEpochMs, outfitId, templateId, templateNameSnapshot,
     styleProfileCode, occasion, notes, overrideReason, weatherTempC, weatherConditionText, weatherPlaceName,
-    sourceCode, createdAtEpochMs, updatedAtEpochMs
+    workingEnvironmentCode, sourceCode, createdAtEpochMs, updatedAtEpochMs
 )
 
 private fun BackupWearRecordItem.toEntity() = WearRecordItemEntity(
@@ -1568,4 +1612,8 @@ private fun BackupImportedRulePack.toEntity() = ImportedRulePackEntity(
 
 private fun BackupImportSourceRecord.toEntity() = ImportSourceRecordEntity(
     id, sourceTypeCode, sourceIdentifier, sourceHash, summary, importedCount, importedAtEpochMs
+)
+
+private fun BackupMaintenanceEvent.toEntity() = GarmentMaintenanceEventEntity(
+    id, garmentId, eventTypeCode, timestampEpochMs, alsoMarkedPresentable, notes
 )

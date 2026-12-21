@@ -43,10 +43,11 @@ object HardConstraintEvaluator {
             .flatMap { (a, b) -> listOf(a to b, b to a) }
             .toSet()
 
-        // R01 & R03 & R02 (prohibited categories)
+        // R01 & R03 & R02 (prohibited categories) & Dirty condition exclusion
         val globallyEligible = wardrobe.filter { g ->
             g.archivedAtEpochMs == null &&
                 g.availability.isWearableCandidate &&
+                g.condition.isRecommendationEligible &&
                 g.id !in context.excludedGarmentIds &&
                 g.category !in template.prohibitedCategories
         }
@@ -55,8 +56,8 @@ object HardConstraintEvaluator {
         val activeSlots = template.slots.filter { it.requirement != SlotRequirement.PROHIBITED }
         for (lockedId in context.lockedGarmentIds) {
             val g = garmentsById[lockedId]
-            if (g == null || g.archivedAtEpochMs != null || !g.availability.isWearableCandidate) {
-                diagnostics += RejectionDiagnostic("R01", "Locked garment is unavailable or archived.")
+            if (g == null || g.archivedAtEpochMs != null || !g.availability.isWearableCandidate || !g.condition.isRecommendationEligible) {
+                diagnostics += RejectionDiagnostic("R01", "Locked garment is dirty, unavailable, or archived.")
             } else if (g.id in context.excludedGarmentIds) {
                 diagnostics += RejectionDiagnostic("R03", "Locked garment '${g.displayName}' is also excluded.")
             } else if (g.category in template.prohibitedCategories) {

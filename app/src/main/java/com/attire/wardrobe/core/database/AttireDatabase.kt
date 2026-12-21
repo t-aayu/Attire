@@ -36,9 +36,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RulePreferenceOverrideEntity::class,
         CompatibilityMatrixOverrideEntity::class,
         ImportedRulePackEntity::class,
-        ImportSourceRecordEntity::class
+        ImportSourceRecordEntity::class,
+        GarmentMaintenanceEventEntity::class
     ],
-    version = 7,
+    version = 9,
     exportSchema = true
 )
 abstract class AttireDatabase : RoomDatabase() {
@@ -58,6 +59,7 @@ abstract class AttireDatabase : RoomDatabase() {
     abstract fun tripDao(): TripDao
     abstract fun ruleCustomizationDao(): RuleCustomizationDao
     abstract fun importSourceDao(): ImportSourceDao
+    abstract fun maintenanceEventDao(): GarmentMaintenanceEventDao
 
     companion object {
         private const val DATABASE_NAME = "attire_wardrobe.db"
@@ -590,6 +592,38 @@ abstract class AttireDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_7_8: Migration = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE garments ADD COLUMN shirtIroningTypeCode TEXT")
+                db.execSQL("ALTER TABLE garments ADD COLUMN customMaxWearsSinceCleaning INTEGER")
+                db.execSQL("ALTER TABLE garments ADD COLUMN customMaxWearsSinceIroning INTEGER")
+                db.execSQL("ALTER TABLE wear_records ADD COLUMN workingEnvironmentCode TEXT")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS garment_maintenance_events (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        garmentId TEXT NOT NULL,
+                        eventTypeCode TEXT NOT NULL,
+                        timestampEpochMs INTEGER NOT NULL,
+                        alsoMarkedPresentable INTEGER NOT NULL,
+                        notes TEXT,
+                        FOREIGN KEY(garmentId) REFERENCES garments(id) ON DELETE CASCADE
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_garment_maintenance_events_garmentId ON garment_maintenance_events (garmentId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_garment_maintenance_events_timestampEpochMs ON garment_maintenance_events (timestampEpochMs)")
+            }
+        }
+
+        val MIGRATION_8_9: Migration = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE garments ADD COLUMN conditionCode TEXT NOT NULL DEFAULT 'READY'")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_garments_conditionCode ON garments (conditionCode)")
+            }
+        }
+
         fun build(context: Context): AttireDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
@@ -602,7 +636,9 @@ abstract class AttireDatabase : RoomDatabase() {
                     MIGRATION_3_4,
                     MIGRATION_4_5,
                     MIGRATION_5_6,
-                    MIGRATION_6_7
+                    MIGRATION_6_7,
+                    MIGRATION_7_8,
+                    MIGRATION_8_9
                 )
                 .build()
     }

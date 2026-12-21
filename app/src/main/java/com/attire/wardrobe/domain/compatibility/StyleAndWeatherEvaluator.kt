@@ -52,6 +52,8 @@ object StyleAndWeatherEvaluator {
         val jacket = assignments[OutfitSlotRole.SUIT_JACKET]
             ?: assignments[OutfitSlotRole.BLAZER]
             ?: assignments[OutfitSlotRole.TRADITIONAL_JACKET]
+            ?: assignments[OutfitSlotRole.NEHRU_JACKET]
+            ?: assignments[OutfitSlotRole.WAISTCOAT]
         val tie = assignments[OutfitSlotRole.TIE]
         val shoes = assignments[OutfitSlotRole.SHOES]
         val belt = assignments[OutfitSlotRole.BELT]
@@ -417,9 +419,11 @@ object StyleAndWeatherEvaluator {
         val tempC = weather.effectiveTempC!!
         val baseRange = when {
             tempC > 24.0 -> 1..2
-            tempC >= 16.0 -> 2..4
+            tempC >= 18.0 -> 2..4
+            tempC >= 12.0 -> 3..5
             tempC >= 8.0 -> 4..7
-            else -> 6..10
+            tempC >= 4.0 -> 6..9
+            else -> 7..11
         }
 
         var shift = context.coldTolerance.warmthOffset
@@ -433,10 +437,13 @@ object StyleAndWeatherEvaluator {
         val targetMin = (baseRange.first + shift).coerceAtLeast(1)
         val targetMax = (baseRange.last + shift).coerceAtLeast(targetMin)
 
-        // Sum only upper-body layers; never count ties, shoes, or belts
+        // Sum only upper-body & thermal insulation layers; never count ties, shoes, or belts
         val upperRoles = setOf(
             OutfitSlotRole.SHIRT,
+            OutfitSlotRole.THERMAL_TOP,
+            OutfitSlotRole.THERMAL_BOTTOM,
             OutfitSlotRole.SWEATER,
+            OutfitSlotRole.NEHRU_JACKET,
             OutfitSlotRole.WAISTCOAT,
             OutfitSlotRole.BLAZER,
             OutfitSlotRole.SUIT_JACKET,
@@ -448,12 +455,17 @@ object StyleAndWeatherEvaluator {
         var usedFallbackWarmth = false
         val totalWarmth = assignments.entries
             .filter { (role, _) -> role in upperRoles }
-            .sumOf { (_, garment) ->
-                val score = garment.warmth.warmthScore ?: run {
-                    usedFallbackWarmth = true
-                    garment.category.defaultWarmth.warmthScore ?: 2
+            .sumOf { (role, garment) ->
+                // Ordinary formal shirts use neutral baseline warmth so shirt warmth doesn't dominate ranking
+                if (role == OutfitSlotRole.SHIRT && garment.warmth == GarmentWarmth.UNKNOWN) {
+                    2
+                } else {
+                    val score = garment.warmth.warmthScore ?: run {
+                        usedFallbackWarmth = true
+                        garment.category.defaultWarmth.warmthScore ?: 2
+                    }
+                    score
                 }
-                score
             }
 
         val distance = when {

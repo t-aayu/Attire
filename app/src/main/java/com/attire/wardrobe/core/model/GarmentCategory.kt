@@ -9,7 +9,8 @@ enum class GarmentCategory(
     val displayName: String,
     val defaultWarmth: GarmentWarmth,
     val isUpperBodyLayer: Boolean,
-    val desiredRotationDays: Int?
+    val desiredRotationDays: Int?,
+    val isActiveInCatalog: Boolean = true
 ) {
     SHIRT("SHIRT", "Shirt", GarmentWarmth.NORMAL, isUpperBodyLayer = true, desiredRotationDays = 3),
     TROUSERS("TROUSERS", "Trousers", GarmentWarmth.NORMAL, isUpperBodyLayer = false, desiredRotationDays = 2),
@@ -17,7 +18,9 @@ enum class GarmentCategory(
     SUIT("SUIT", "Suit", GarmentWarmth.WARM, isUpperBodyLayer = true, desiredRotationDays = 3),
     TIE("TIE", "Tie", GarmentWarmth.UNKNOWN, isUpperBodyLayer = false, desiredRotationDays = 3),
     SWEATER("SWEATER", "Sweater", GarmentWarmth.WARM, isUpperBodyLayer = true, desiredRotationDays = 1),
-    WAISTCOAT("WAISTCOAT", "Waistcoat", GarmentWarmth.NORMAL, isUpperBodyLayer = true, desiredRotationDays = 2),
+    THERMAL_INNERWEAR("THERMAL_INNERWEAR", "Thermal Innerwear", GarmentWarmth.WARM, isUpperBodyLayer = true, desiredRotationDays = 2),
+    NEHRU_JACKET("NEHRU_JACKET", "Nehru Jacket", GarmentWarmth.NORMAL, isUpperBodyLayer = true, desiredRotationDays = 2),
+    WAISTCOAT("WAISTCOAT", "Waistcoat (Legacy)", GarmentWarmth.NORMAL, isUpperBodyLayer = true, desiredRotationDays = 2, isActiveInCatalog = false),
     OVERCOAT("OVERCOAT", "Overcoat", GarmentWarmth.HEAVY, isUpperBodyLayer = true, desiredRotationDays = 1),
     SHOES("SHOES", "Shoes", GarmentWarmth.UNKNOWN, isUpperBodyLayer = false, desiredRotationDays = null),
     BELT("BELT", "Belt", GarmentWarmth.UNKNOWN, isUpperBodyLayer = false, desiredRotationDays = null),
@@ -29,6 +32,9 @@ enum class GarmentCategory(
     OTHER("OTHER", "Other", GarmentWarmth.UNKNOWN, isUpperBodyLayer = false, desiredRotationDays = null);
 
     companion object {
+        val activeEntries: List<GarmentCategory>
+            get() = entries.filter { it.isActiveInCatalog }
+
         fun fromCode(code: String?): GarmentCategory =
             entries.firstOrNull { it.code == code } ?: OTHER
 
@@ -39,6 +45,7 @@ enum class GarmentCategory(
             SUIT -> listOf("Two-piece suit", "Three-piece suit", "Suit jacket", "Suit trousers")
             TIE -> listOf("Silk tie", "Knit tie", "Bow tie")
             SWEATER -> listOf("Crewneck", "V-neck", "Cardigan", "Sleeveless")
+            THERMAL_INNERWEAR -> listOf("Upper-body thermal", "Lower-body thermal")
             SHOES -> listOf("Oxford", "Derby", "Loafer", "Brogue", "Sneakers", "Other")
             TRADITIONAL_WEAR -> listOf("Kurta", "Nehru jacket", "Bandhgala", "Pyjama / churidar")
             else -> emptyList()

@@ -14,7 +14,7 @@ data class BackupManifest(
     val fileSha256: Map<String, String>
 ) {
     companion object {
-        const val CURRENT_FORMAT_VERSION = 2
+        const val CURRENT_FORMAT_VERSION = 4
     }
 }
 
@@ -44,6 +44,7 @@ data class BackupGarment(
     val subtype: String? = null,
     val displayName: String,
     val availabilityCode: String,
+    val conditionCode: String = "READY",
     val isFavourite: Boolean,
     val primaryColorCode: String,
     val primaryColorSourceCode: String,
@@ -65,6 +66,9 @@ data class BackupGarment(
     val careNotes: String? = null,
     val notes: String? = null,
     val setId: String? = null,
+    val shirtIroningTypeCode: String? = null,
+    val customMaxWearsSinceCleaning: Int? = null,
+    val customMaxWearsSinceIroning: Int? = null,
     val availabilityUpdatedAtEpochMs: Long? = null,
     val createdAtEpochMs: Long,
     val updatedAtEpochMs: Long,
@@ -198,6 +202,7 @@ data class BackupWearRecord(
     val weatherTempC: Double? = null,
     val weatherConditionText: String? = null,
     val weatherPlaceName: String? = null,
+    val workingEnvironmentCode: String? = null,
     val sourceCode: String,
     val createdAtEpochMs: Long,
     val updatedAtEpochMs: Long,
@@ -332,7 +337,18 @@ data class BackupSettingsPayload(
     val notificationPrivacyModeCode: String,
     val reminderWeekdaysCsv: String,
     val backgroundWeatherIntervalCode: String,
-    val widgetPrivacyModeCode: String
+    val widgetPrivacyModeCode: String,
+    val reusabilityEnabled: Boolean = true,
+    val permapressCoveredLimit: Int = 3,
+    val permapressExposedLimit: Int = 2,
+    val regularCoveredLimit: Int = 2,
+    val regularExposedLimit: Int = 1,
+    val trouserCleanIndoorLimit: Int = 3,
+    val trouserNormalMixedLimit: Int = 2,
+    val trouserDustyFieldLimit: Int = 1,
+    val trouserCustomLimit: Int = 2,
+    val defaultWorkingEnvironmentCode: String = "NORMAL_MIXED",
+    val overcoatRemovedIndoors: Boolean = true
 )
 
 @Serializable
@@ -458,6 +474,16 @@ data class BackupImportSourceRecord(
 )
 
 @Serializable
+data class BackupMaintenanceEvent(
+    val id: String,
+    val garmentId: String,
+    val eventTypeCode: String,
+    val timestampEpochMs: Long,
+    val alsoMarkedPresentable: Boolean,
+    val notes: String? = null
+)
+
+@Serializable
 data class BackupPhase5Payload(
     val dressSchedules: List<BackupDressSchedule> = emptyList(),
     val trips: List<BackupTrip> = emptyList(),
@@ -466,5 +492,6 @@ data class BackupPhase5Payload(
     val ruleOverrides: List<BackupRulePreferenceOverride> = emptyList(),
     val matrixOverrides: List<BackupCompatibilityMatrixOverride> = emptyList(),
     val importedRulePacks: List<BackupImportedRulePack> = emptyList(),
-    val importSourceRecords: List<BackupImportSourceRecord> = emptyList()
+    val importSourceRecords: List<BackupImportSourceRecord> = emptyList(),
+    val maintenanceEvents: List<BackupMaintenanceEvent> = emptyList()
 )

@@ -23,6 +23,8 @@ data class LaundryItemUi(
 )
 
 data class LaundryUiState(
+    val dirtyItems: List<GarmentWithPhotos> = emptyList(),
+    val needsIroningItems: List<GarmentWithPhotos> = emptyList(),
     val laundryItems: List<LaundryItemUi> = emptyList(),
     val dryCleaningItems: List<LaundryItemUi> = emptyList(),
     val availableGarments: List<GarmentWithPhotos> = emptyList(),
@@ -60,6 +62,14 @@ class LaundryViewModel(
         }
 
         LaundryUiState(
+            dirtyItems = active.filter {
+                it.garment.availability.isWearableCandidate &&
+                    it.garment.condition == com.attire.wardrobe.core.model.GarmentCondition.DIRTY
+            },
+            needsIroningItems = active.filter {
+                it.garment.availability.isWearableCandidate &&
+                    it.garment.condition == com.attire.wardrobe.core.model.GarmentCondition.NEEDS_IRONING
+            },
             laundryItems = active.filter { it.garment.availability == GarmentAvailability.LAUNDRY }.map(::toLaundryUi),
             dryCleaningItems = active.filter { it.garment.availability == GarmentAvailability.DRY_CLEANING }.map(::toLaundryUi),
             availableGarments = active.filter { it.garment.availability.isWearableCandidate },
@@ -80,6 +90,14 @@ class LaundryViewModel(
 
     fun clearSelection() {
         selectedIds.value = emptySet()
+    }
+
+    fun markCondition(garmentIds: List<String>, condition: com.attire.wardrobe.core.model.GarmentCondition) {
+        if (garmentIds.isEmpty()) return
+        viewModelScope.launch {
+            wardrobeRepository.updateCondition(garmentIds, condition)
+            statusMessage.value = "Updated ${garmentIds.size} garment(s) to ${condition.displayName}."
+        }
     }
 
     fun sendGarments(

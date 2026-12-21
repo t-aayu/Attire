@@ -12,6 +12,7 @@ import com.attire.wardrobe.data.local.toDomain
 import com.attire.wardrobe.data.local.toEntity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import java.util.UUID
 
@@ -179,5 +180,64 @@ class WardrobeRepository(
             garmentDao.deleteByIds(ids)
         }
         ids.forEach { photoStorageManager.deleteGarmentDirectory(it) }
+    }
+
+    suspend fun bulkSetShirtIroningType(
+        ids: List<String>,
+        ironingType: com.attire.wardrobe.core.model.ShirtIroningType
+    ) {
+        if (ids.isEmpty()) return
+        val now = System.currentTimeMillis()
+        database.withTransaction {
+            ids.forEach { id ->
+                val entity = garmentDao.getById(id) ?: return@forEach
+                if (entity.categoryCode == com.attire.wardrobe.core.model.GarmentCategory.SHIRT.code) {
+                    garmentDao.upsert(
+                        entity.copy(
+                            shirtIroningTypeCode = ironingType.code,
+                            updatedAtEpochMs = now
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    suspend fun updateCondition(
+        ids: List<String>,
+        condition: com.attire.wardrobe.core.model.GarmentCondition
+    ) {
+        if (ids.isEmpty()) return
+        val now = System.currentTimeMillis()
+        database.withTransaction {
+            ids.forEach { id ->
+                val entity = garmentDao.getById(id) ?: return@forEach
+                garmentDao.upsert(
+                    entity.copy(
+                        conditionCode = condition.code,
+                        updatedAtEpochMs = now
+                    )
+                )
+            }
+        }
+    }
+
+    suspend fun convertWaistcoatsToNehruJackets(): Int {
+        val now = System.currentTimeMillis()
+        var converted = 0
+        database.withTransaction {
+            val all = garmentDao.observeActiveGarments().first() + garmentDao.observeArchivedGarments().first()
+            all.filter { it.categoryCode == com.attire.wardrobe.core.model.GarmentCategory.WAISTCOAT.code }
+                .forEach { entity ->
+                    garmentDao.upsert(
+                        entity.copy(
+                            categoryCode = com.attire.wardrobe.core.model.GarmentCategory.NEHRU_JACKET.code,
+                            updatedAtEpochMs = now
+                        )
+                    )
+                    converted++
+                }
+        }
+        return converted
     }
 }

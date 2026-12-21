@@ -18,6 +18,7 @@ import com.attire.wardrobe.data.repository.FavouriteOutfitRepository
 import com.attire.wardrobe.data.repository.FeedbackRepository
 import com.attire.wardrobe.data.repository.GarmentSetRepository
 import com.attire.wardrobe.data.repository.LaundryRepository
+import com.attire.wardrobe.data.repository.MaintenanceRepository
 import com.attire.wardrobe.data.repository.OutfitPlanRepository
 import com.attire.wardrobe.data.repository.RuleCustomizationRepository
 import com.attire.wardrobe.data.repository.ScheduleImportRepository
@@ -136,6 +137,12 @@ class AppContainer(application: Application) {
             database = database,
             garmentDao = database.garmentDao(),
             availabilityEventDao = database.availabilityEventDao()
+        )
+    }
+
+    val maintenanceRepository: MaintenanceRepository by lazy {
+        MaintenanceRepository(
+            dao = database.maintenanceEventDao()
         )
     }
 

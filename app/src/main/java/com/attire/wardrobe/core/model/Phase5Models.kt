@@ -85,6 +85,9 @@ data class MultiDayPlanRequest(
     val preserveLockedPlans: Boolean = true,
     val preserveExistingPlans: Boolean = true,
     val allowConditionalLaundryReturns: Boolean = true,
+    val maintenanceEvents: List<GarmentMaintenanceEvent> = emptyList(),
+    val reusabilityConfig: ReusabilityConfig = ReusabilityConfig(),
+    val workingEnvironment: WorkingEnvironment = WorkingEnvironment.NORMAL_MIXED,
     val zoneId: String = "UTC",
     val maxDaysLimit: Int = 14
 )

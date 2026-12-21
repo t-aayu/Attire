@@ -36,6 +36,21 @@ enum class GarmentWarmth(
     }
 }
 
+enum class GarmentCondition(val code: String, val displayName: String) {
+    READY("READY", "Ready to wear"),
+    WORN_REUSABLE("WORN_REUSABLE", "Worn but reusable"),
+    NEEDS_IRONING("NEEDS_IRONING", "Needs ironing"),
+    DIRTY("DIRTY", "Dirty / Needs washing");
+
+    val isRecommendationEligible: Boolean
+        get() = this != DIRTY
+
+    companion object {
+        fun fromCode(code: String?): GarmentCondition =
+            entries.firstOrNull { it.code == code } ?: READY
+    }
+}
+
 enum class GarmentAvailability(val code: String, val displayName: String) {
     READY("READY", "Ready"),
     WORN_REWEARABLE("WORN_REWEARABLE", "Worn (Rewearable)"),

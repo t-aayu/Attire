@@ -67,6 +67,16 @@ class DeterministicRecommendationEngine(
         )
         val deadlineNanos = System.nanoTime() + request.timeBudgetMs.coerceAtLeast(50L) * 1_000_000L
 
+        val countersByGarmentId = if (request.reusabilityConfig.enabled) {
+            ReusabilityEvaluator.computeAllCounters(
+                garmentIds = request.wardrobe.map { it.id },
+                wearRecords = request.wearHistory,
+                maintenanceEvents = request.maintenanceEvents
+            )
+        } else {
+            emptyMap()
+        }
+        val reusabilityDiagnostics = mutableListOf<String>()
         val validRanked = ArrayList<RankedOutfit>()
         var evaluatedCount = 0
         var timedOut = false
@@ -91,6 +101,13 @@ class DeterministicRecommendationEngine(
                 )
                 if (hardFailures.isNotEmpty()) return
 
+                val reuseResult = ReusabilityEvaluator.evaluateCombinationSoft(
+                    assignments = currentAssignments,
+                    countersByGarmentId = countersByGarmentId,
+                    overcoatRemovedIndoors = request.context.overcoatRemovedIndoors,
+                    config = request.reusabilityConfig
+                )
+
                 evaluatedCount++
                 val eval = StyleAndWeatherEvaluator.evaluate(
                     assignments = currentAssignments,
@@ -99,6 +116,7 @@ class DeterministicRecommendationEngine(
                     historySnapshot = historySnapshot,
                     ruleCustomization = request.ruleCustomization
                 )
+                val adjustedScore = (eval.totalScore - reuseResult.softPenalty).coerceIn(0.0, 100.0)
                 val items = currentAssignments.entries.map { (role, garment) ->
                     OutfitItem(
                         garmentId = garment.id,
@@ -115,17 +133,17 @@ class DeterministicRecommendationEngine(
                     templateVersion = request.template.version,
                     source = OutfitSource.ENGINE_RECOMMENDED,
                     items = items,
-                    scoreSnapshot = eval.totalScore,
+                    scoreSnapshot = adjustedScore,
                     rulePackVersion = rulePackMetadata.version,
                     isCompliantWithTemplate = true,
                     createdAtEpochMs = 0L
                 )
                 validRanked += RankedOutfit(
                     outfit = outfit,
-                    totalScore = eval.totalScore,
+                    totalScore = adjustedScore,
                     componentScores = eval.componentScores,
                     explanations = eval.explanations,
-                    warnings = eval.warnings,
+                    warnings = eval.warnings + reuseResult.warnings,
                     triggeredRuleIds = eval.triggeredRuleIds
                 )
                 return
@@ -164,16 +182,20 @@ class DeterministicRecommendationEngine(
         backtrack(0)
 
         if (validRanked.isEmpty()) {
-            val noOutfitDiagnostics = listOf(
-                RejectionDiagnostic(
-                    "R40",
-                    if (timedOut) {
-                        "Search budget reached before finding a valid outfit."
-                    } else {
-                        "No valid outfit satisfies all template, lock, and matching-set constraints."
-                    }
+            val noOutfitDiagnostics = if (reusabilityDiagnostics.isNotEmpty()) {
+                reusabilityDiagnostics.distinct().take(4).map { RejectionDiagnostic("REUSE", it) }
+            } else {
+                listOf(
+                    RejectionDiagnostic(
+                        "R40",
+                        if (timedOut) {
+                            "Search budget reached before finding a valid outfit."
+                        } else {
+                            "No valid outfit satisfies all template, lock, and matching-set constraints."
+                        }
+                    )
                 )
-            )
+            }
             return RecommendationResult(
                 primaryOutfit = null,
                 alternatives = emptyList(),

@@ -60,6 +60,8 @@ fun SettingsScreen(
     onOpenTravel: () -> Unit = {},
     onOpenAppHealth: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
+    onUpdateReusabilityConfig: (com.attire.wardrobe.core.model.ReusabilityConfig) -> Unit = {},
+    onConvertLegacyWaistcoats: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showFeedbackDialog by remember { mutableStateOf(false) }
@@ -383,6 +385,43 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+        }
+
+        HorizontalDivider()
+
+        Text(
+            text = "Garment Reusability & Layering",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary
+        )
+        val reuseConfig = preferences.toReusabilityConfig()
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Enable wear-limit evaluation", style = MaterialTheme.typography.bodyMedium)
+            androidx.compose.material3.Switch(
+                checked = reuseConfig.enabled,
+                onCheckedChange = { onUpdateReusabilityConfig(reuseConfig.copy(enabled = it)) }
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Overcoat removed indoors", style = MaterialTheme.typography.bodyMedium)
+            androidx.compose.material3.Switch(
+                checked = reuseConfig.overcoatRemovedIndoors,
+                onCheckedChange = { onUpdateReusabilityConfig(reuseConfig.copy(overcoatRemovedIndoors = it)) }
+            )
+        }
+        androidx.compose.material3.OutlinedButton(
+            onClick = onConvertLegacyWaistcoats,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Convert Legacy Waistcoats to Nehru Jacket")
         }
 
         HorizontalDivider()

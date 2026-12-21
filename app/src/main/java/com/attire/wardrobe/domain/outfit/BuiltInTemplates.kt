@@ -31,11 +31,13 @@ object BuiltInTemplates {
         slots = listOf(
             DressCodeSlot(OutfitSlotRole.SHIRT, setOf(GarmentCategory.SHIRT), SlotRequirement.MANDATORY),
             DressCodeSlot(OutfitSlotRole.TROUSERS, setOf(GarmentCategory.TROUSERS), SlotRequirement.MANDATORY),
-            DressCodeSlot(OutfitSlotRole.BLAZER, setOf(GarmentCategory.BLAZER, GarmentCategory.SUIT), SlotRequirement.MANDATORY),
+            DressCodeSlot(OutfitSlotRole.BLAZER, setOf(GarmentCategory.BLAZER, GarmentCategory.SUIT, GarmentCategory.NEHRU_JACKET), SlotRequirement.MANDATORY),
             DressCodeSlot(OutfitSlotRole.TIE, setOf(GarmentCategory.TIE), SlotRequirement.MANDATORY),
             DressCodeSlot(OutfitSlotRole.SHOES, setOf(GarmentCategory.SHOES), SlotRequirement.MANDATORY),
             DressCodeSlot(OutfitSlotRole.SWEATER, setOf(GarmentCategory.SWEATER), SlotRequirement.OPTIONAL),
-            DressCodeSlot(OutfitSlotRole.WAISTCOAT, setOf(GarmentCategory.WAISTCOAT), SlotRequirement.OPTIONAL),
+            DressCodeSlot(OutfitSlotRole.THERMAL_TOP, setOf(GarmentCategory.THERMAL_INNERWEAR), SlotRequirement.OPTIONAL),
+            DressCodeSlot(OutfitSlotRole.THERMAL_BOTTOM, setOf(GarmentCategory.THERMAL_INNERWEAR), SlotRequirement.OPTIONAL),
+            DressCodeSlot(OutfitSlotRole.NEHRU_JACKET, setOf(GarmentCategory.NEHRU_JACKET, GarmentCategory.WAISTCOAT), SlotRequirement.OPTIONAL),
             DressCodeSlot(OutfitSlotRole.OVERCOAT, setOf(GarmentCategory.OVERCOAT), SlotRequirement.OPTIONAL),
             DressCodeSlot(OutfitSlotRole.BELT, setOf(GarmentCategory.BELT), SlotRequirement.OPTIONAL),
             DressCodeSlot(OutfitSlotRole.SOCKS, setOf(GarmentCategory.SOCKS), SlotRequirement.OPTIONAL)
@@ -55,6 +57,7 @@ object BuiltInTemplates {
             DressCodeSlot(OutfitSlotRole.SHOES, setOf(GarmentCategory.SHOES), SlotRequirement.MANDATORY),
             DressCodeSlot(OutfitSlotRole.TIE, setOf(GarmentCategory.TIE), SlotRequirement.OPTIONAL),
             DressCodeSlot(OutfitSlotRole.BLAZER, setOf(GarmentCategory.BLAZER), SlotRequirement.OPTIONAL),
+            DressCodeSlot(OutfitSlotRole.NEHRU_JACKET, setOf(GarmentCategory.NEHRU_JACKET, GarmentCategory.WAISTCOAT), SlotRequirement.OPTIONAL),
             DressCodeSlot(OutfitSlotRole.BELT, setOf(GarmentCategory.BELT), SlotRequirement.OPTIONAL),
             DressCodeSlot(OutfitSlotRole.SOCKS, setOf(GarmentCategory.SOCKS), SlotRequirement.OPTIONAL)
         ),
@@ -82,7 +85,9 @@ object BuiltInTemplates {
             DressCodeSlot(OutfitSlotRole.SHIRT, setOf(GarmentCategory.SHIRT), SlotRequirement.MANDATORY),
             DressCodeSlot(OutfitSlotRole.TIE, setOf(GarmentCategory.TIE), SlotRequirement.MANDATORY),
             DressCodeSlot(OutfitSlotRole.SHOES, setOf(GarmentCategory.SHOES), SlotRequirement.MANDATORY),
-            DressCodeSlot(OutfitSlotRole.WAISTCOAT, setOf(GarmentCategory.WAISTCOAT), SlotRequirement.OPTIONAL),
+            DressCodeSlot(OutfitSlotRole.NEHRU_JACKET, setOf(GarmentCategory.NEHRU_JACKET, GarmentCategory.WAISTCOAT), SlotRequirement.OPTIONAL),
+            DressCodeSlot(OutfitSlotRole.THERMAL_TOP, setOf(GarmentCategory.THERMAL_INNERWEAR), SlotRequirement.OPTIONAL),
+            DressCodeSlot(OutfitSlotRole.THERMAL_BOTTOM, setOf(GarmentCategory.THERMAL_INNERWEAR), SlotRequirement.OPTIONAL),
             DressCodeSlot(OutfitSlotRole.OVERCOAT, setOf(GarmentCategory.OVERCOAT), SlotRequirement.OPTIONAL),
             DressCodeSlot(OutfitSlotRole.BELT, setOf(GarmentCategory.BELT), SlotRequirement.OPTIONAL),
             DressCodeSlot(OutfitSlotRole.SOCKS, setOf(GarmentCategory.SOCKS), SlotRequirement.OPTIONAL)
@@ -116,7 +121,7 @@ object BuiltInTemplates {
             DressCodeSlot(OutfitSlotRole.TRADITIONAL_TOP, setOf(GarmentCategory.TRADITIONAL_WEAR), SlotRequirement.MANDATORY),
             DressCodeSlot(OutfitSlotRole.TRADITIONAL_BOTTOM, setOf(GarmentCategory.TROUSERS, GarmentCategory.TRADITIONAL_WEAR), SlotRequirement.MANDATORY),
             DressCodeSlot(OutfitSlotRole.SHOES, setOf(GarmentCategory.SHOES), SlotRequirement.MANDATORY),
-            DressCodeSlot(OutfitSlotRole.TRADITIONAL_JACKET, setOf(GarmentCategory.TRADITIONAL_WEAR, GarmentCategory.WAISTCOAT, GarmentCategory.BLAZER), SlotRequirement.OPTIONAL)
+            DressCodeSlot(OutfitSlotRole.TRADITIONAL_JACKET, setOf(GarmentCategory.TRADITIONAL_WEAR, GarmentCategory.NEHRU_JACKET, GarmentCategory.WAISTCOAT, GarmentCategory.BLAZER), SlotRequirement.OPTIONAL)
         ),
         prohibitedCategories = setOf(GarmentCategory.PT_WEAR),
         isBuiltIn = true

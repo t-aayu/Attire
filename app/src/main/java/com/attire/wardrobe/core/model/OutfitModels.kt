@@ -10,6 +10,9 @@ enum class OutfitSlotRole(val code: String, val displayName: String) {
     SUIT_TROUSERS("SUIT_TROUSERS", "Suit Trousers"),
     TIE("TIE", "Tie"),
     SWEATER("SWEATER", "Sweater"),
+    THERMAL_TOP("THERMAL_TOP", "Thermal Top"),
+    THERMAL_BOTTOM("THERMAL_BOTTOM", "Thermal Bottom"),
+    NEHRU_JACKET("NEHRU_JACKET", "Nehru Jacket"),
     WAISTCOAT("WAISTCOAT", "Waistcoat"),
     OVERCOAT("OVERCOAT", "Overcoat"),
     SHOES("SHOES", "Shoes"),
@@ -182,5 +185,8 @@ data class OutfitContext(
     val weather: WeatherContext? = null,
     val lockedGarmentIds: Set<String> = emptySet(),
     val excludedGarmentIds: Set<String> = emptySet(),
-    val sessionExcludedOutfitFingerprints: Set<String> = emptySet()
+    val sessionExcludedOutfitFingerprints: Set<String> = emptySet(),
+    val workingEnvironment: WorkingEnvironment = WorkingEnvironment.NORMAL_MIXED,
+    val overcoatRemovedIndoors: Boolean = true,
+    val allowReusabilityOverride: Boolean = false
 )

@@ -163,7 +163,8 @@ fun AttireShell(
             interactionEngine = container.outfitInteractionEngine,
             photoStorageManager = container.photoStorageManager,
             tripRepository = container.tripRepository,
-            ruleCustomizationRepository = container.ruleCustomizationRepository
+            ruleCustomizationRepository = container.ruleCustomizationRepository,
+            maintenanceRepository = container.maintenanceRepository
         )
     )
     val todayUiState by todayViewModel.uiState.collectAsStateWithLifecycle()
@@ -474,7 +475,11 @@ fun AttireShell(
                     onOpenRuleManagement = { navController.navigate(AttireRoutes.RULE_MANAGEMENT) },
                     onOpenTravel = { navController.navigate(AttireRoutes.TRAVEL) },
                     onOpenAppHealth = { navController.navigate(AttireRoutes.APP_HEALTH) },
-                    onOpenAbout = { navController.navigate(AttireRoutes.ABOUT) }
+                    onOpenAbout = { navController.navigate(AttireRoutes.ABOUT) },
+                    onUpdateReusabilityConfig = settingsViewModel::updateReusabilityConfig,
+                    onConvertLegacyWaistcoats = {
+                        startupScope.launch { container.wardrobeRepository.convertWaistcoatsToNehruJackets() }
+                    }
                 )
             }
 
@@ -689,8 +694,18 @@ fun AttireShell(
                 val allWearRecords by container.wearHistoryRepository
                     .observeAllRecords()
                     .collectAsStateWithLifecycle(initialValue = emptyList())
+                val maintenanceEvents by container.maintenanceRepository
+                    .observeForGarment(garmentId)
+                    .collectAsStateWithLifecycle(initialValue = emptyList())
                 val wearStats = androidx.compose.runtime.remember(garmentId, allWearRecords) {
                     WearHistoryRepository.computeGarmentStats(garmentId, allWearRecords)
+                }
+                val wearCounters = androidx.compose.runtime.remember(garmentId, allWearRecords, maintenanceEvents) {
+                    com.attire.wardrobe.domain.compatibility.ReusabilityEvaluator.computeCounters(
+                        garmentId = garmentId,
+                        wearRecords = allWearRecords,
+                        maintenanceEvents = maintenanceEvents
+                    )
                 }
                 val associatedSet = detailItem?.garment?.setId?.let { sid ->
                     sets.firstOrNull { it.id == sid }
@@ -717,7 +732,18 @@ fun AttireShell(
                         wardrobeViewModel.deleteGarmentsPermanently(listOf(garmentId))
                         navController.popBackStack()
                     },
-                    onOpenSets = { navController.navigate(AttireRoutes.GARMENT_SETS) }
+                    onOpenSets = { navController.navigate(AttireRoutes.GARMENT_SETS) },
+                    wearCounters = wearCounters,
+                    reusabilityConfig = preferences.toReusabilityConfig(),
+                    onMarkIroned = {
+                        startupScope.launch { container.maintenanceRepository.markAsIroned(garmentId) }
+                    },
+                    onMarkClean = {
+                        startupScope.launch { container.maintenanceRepository.markAsClean(garmentId, alsoPresentable = true) }
+                    },
+                    onMarkReusable = {
+                        startupScope.launch { container.maintenanceRepository.markInspectedReusable(garmentId) }
+                    }
                 )
             }
 
@@ -754,7 +780,13 @@ fun AttireShell(
                     onSendGarments = laundryVm::sendGarments,
                     onReturnGarments = laundryVm::returnGarments,
                     onDeleteEvent = laundryVm::deleteEvent,
-                    onClearStatus = laundryVm::clearStatusMessage
+                    onClearStatus = laundryVm::clearStatusMessage,
+                    onMarkCondition = laundryVm::markCondition,
+                    onMarkIroned = { ids ->
+                        startupScope.launch {
+                            ids.forEach { id -> container.maintenanceRepository.markAsIroned(id) }
+                        }
+                    }
                 )
             }
 

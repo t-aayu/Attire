@@ -74,7 +74,9 @@ fun LaundryScreen(
     onSendGarments: (List<String>, GarmentAvailability, String?, String?) -> Unit,
     onReturnGarments: (List<String>, GarmentAvailability) -> Unit,
     onDeleteEvent: (String) -> Unit,
-    onClearStatus: () -> Unit
+    onClearStatus: () -> Unit,
+    onMarkCondition: (List<String>, com.attire.wardrobe.core.model.GarmentCondition) -> Unit = { _, _ -> },
+    onMarkIroned: (List<String>) -> Unit = {}
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
     var showSendDialog by remember { mutableStateOf(false) }
@@ -122,7 +124,7 @@ fun LaundryScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            TabRow(selectedTabIndex = selectedTab) {
+            androidx.compose.material3.ScrollableTabRow(selectedTabIndex = selectedTab) {
                 Tab(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
@@ -137,6 +139,16 @@ fun LaundryScreen(
                     selected = selectedTab == 2,
                     onClick = { selectedTab = 2 },
                     text = { Text("History") }
+                )
+                Tab(
+                    selected = selectedTab == 3,
+                    onClick = { selectedTab = 3 },
+                    text = { Text("Dirty (${uiState.dirtyItems.size})") }
+                )
+                Tab(
+                    selected = selectedTab == 4,
+                    onClick = { selectedTab = 4 },
+                    text = { Text("Ironing (${uiState.needsIroningItems.size})") }
                 )
             }
 
@@ -263,7 +275,7 @@ fun LaundryScreen(
                         }
                     }
                 }
-            } else {
+            } else if (selectedTab == 2) {
                 if (uiState.recentEvents.isEmpty()) {
                     EmptyStateCard(
                         icon = Icons.Outlined.LocalLaundryService,
@@ -309,6 +321,122 @@ fun LaundryScreen(
                                     }
                                     IconButton(onClick = { onDeleteEvent(event.id) }) {
                                         Icon(Icons.Outlined.DeleteOutline, contentDescription = "Remove event")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else if (selectedTab == 3) {
+                val dirtyList = uiState.dirtyItems
+                if (dirtyList.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val ids = dirtyList.map { it.garment.id }
+                        Button(onClick = { onSendGarments(ids, GarmentAvailability.LAUNDRY, null, "From Dirty List") }) {
+                            Text("Send All to Laundry (${dirtyList.size})")
+                        }
+                    }
+                }
+                if (dirtyList.isEmpty()) {
+                    EmptyStateCard(
+                        icon = Icons.Outlined.LocalLaundryService,
+                        title = "No dirty garments",
+                        description = "Garments marked Dirty / Needs washing appear here and are excluded from recommendations until cleaned.",
+                        footnote = "Does not record laundry-sent until sent",
+                        modifier = Modifier.padding(16.dp)
+                    )
+                } else {
+                    LazyColumn(
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(dirtyList, key = { it.garment.id }) { item ->
+                            val g = item.garment
+                            ElevatedCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onOpenGarment(g.id) }
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    GarmentColorDot(g.primaryColor.color)
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(g.displayName, style = MaterialTheme.typography.titleSmall)
+                                        Text(g.category.displayName, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    TextButton(onClick = { onMarkCondition(listOf(g.id), com.attire.wardrobe.core.model.GarmentCondition.READY) }) {
+                                        Text("Mark Ready")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                val ironList = uiState.needsIroningItems
+                if (ironList.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val ids = ironList.map { it.garment.id }
+                        Button(onClick = {
+                            onMarkIroned(ids)
+                            onMarkCondition(ids, com.attire.wardrobe.core.model.GarmentCondition.READY)
+                        }) {
+                            Text("Mark All Ironed (${ironList.size})")
+                        }
+                    }
+                }
+                if (ironList.isEmpty()) {
+                    EmptyStateCard(
+                        icon = Icons.Outlined.CheckCircle,
+                        title = "No garments needing ironing",
+                        description = "Garments marked Needs ironing appear here. Marking as Ironed resets wrinkle wear counts.",
+                        footnote = "Does not reset cleaning history",
+                        modifier = Modifier.padding(16.dp)
+                    )
+                } else {
+                    LazyColumn(
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(ironList, key = { it.garment.id }) { item ->
+                            val g = item.garment
+                            ElevatedCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onOpenGarment(g.id) }
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    GarmentColorDot(g.primaryColor.color)
+                                    Spacer(Modifier.width(10.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(g.displayName, style = MaterialTheme.typography.titleSmall)
+                                        Text(g.category.displayName, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    TextButton(onClick = {
+                                        onMarkIroned(listOf(g.id))
+                                        onMarkCondition(listOf(g.id), com.attire.wardrobe.core.model.GarmentCondition.READY)
+                                    }) {
+                                        Text("Ironed")
                                     }
                                 }
                             }

@@ -106,7 +106,9 @@ class MultiDayPlannerEngine(
                 styleProfile = request.styleProfile,
                 weather = weather,
                 excludedGarmentIds = request.excludedGarmentIds,
-                lockedGarmentIds = request.lockedGarmentIds
+                lockedGarmentIds = request.lockedGarmentIds,
+                workingEnvironment = request.workingEnvironment,
+                overcoatRemovedIndoors = request.reusabilityConfig.overcoatRemovedIndoors
             )
 
             val recResult = recommendationEngine.recommend(
@@ -116,9 +118,11 @@ class MultiDayPlannerEngine(
                     template = slot.template,
                     context = context,
                     wearHistory = simulatedWearRecords,
+                    maintenanceEvents = request.maintenanceEvents,
                     feedback = request.feedback,
                     favouriteOutfits = request.favouriteOutfits,
                     rotationConfig = request.rotationConfig,
+                    reusabilityConfig = request.reusabilityConfig,
                     preferenceLearningEnabled = request.preferenceLearningEnabled,
                     ruleCustomization = ruleCustomization,
                     maxAlternatives = 4,

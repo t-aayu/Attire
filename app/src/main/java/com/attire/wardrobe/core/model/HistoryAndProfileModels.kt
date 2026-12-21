@@ -42,6 +42,7 @@ data class WearRecord(
     val weatherTempC: Double? = null,
     val weatherConditionText: String? = null,
     val weatherPlaceName: String? = null,
+    val workingEnvironment: WorkingEnvironment? = null,
     val source: WearRecordSource = WearRecordSource.CONFIRMED_RECOMMENDATION,
     val createdAtEpochMs: Long = wornAtEpochMs,
     val updatedAtEpochMs: Long = wornAtEpochMs

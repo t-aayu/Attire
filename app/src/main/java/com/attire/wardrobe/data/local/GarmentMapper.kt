@@ -12,6 +12,7 @@ import com.attire.wardrobe.core.model.Garment
 import com.attire.wardrobe.core.model.GarmentAvailability
 import com.attire.wardrobe.core.model.GarmentCategory
 import com.attire.wardrobe.core.model.GarmentColor
+import com.attire.wardrobe.core.model.GarmentCondition
 import com.attire.wardrobe.core.model.GarmentPattern
 import com.attire.wardrobe.core.model.GarmentPhoto
 import com.attire.wardrobe.core.model.GarmentSet
@@ -21,6 +22,7 @@ import com.attire.wardrobe.core.model.OutfitSlotRole
 import com.attire.wardrobe.core.model.RgbColor
 import com.attire.wardrobe.core.model.SetStandalonePolicy
 import com.attire.wardrobe.core.model.SetType
+import com.attire.wardrobe.core.model.ShirtIroningType
 
 private fun Int?.toRgbColorOrNull(): RgbColor? {
     if (this == null) return null
@@ -37,6 +39,7 @@ fun GarmentEntity.toDomain(): Garment = Garment(
     subtype = subtype,
     displayName = displayName,
     availability = GarmentAvailability.fromCode(availabilityCode),
+    condition = GarmentCondition.fromCode(conditionCode),
     isFavourite = isFavourite,
     primaryColor = ColorSpec(
         color = GarmentColor.fromCode(primaryColorCode),
@@ -70,6 +73,9 @@ fun GarmentEntity.toDomain(): Garment = Garment(
     careNotes = careNotes,
     notes = notes,
     setId = setId,
+    shirtIroningType = shirtIroningTypeCode?.let(ShirtIroningType::fromCode),
+    customMaxWearsSinceCleaning = customMaxWearsSinceCleaning,
+    customMaxWearsSinceIroning = customMaxWearsSinceIroning,
     availabilityUpdatedAtEpochMs = availabilityUpdatedAtEpochMs,
     createdAtEpochMs = createdAtEpochMs,
     updatedAtEpochMs = updatedAtEpochMs,
@@ -82,6 +88,7 @@ fun Garment.toEntity(): GarmentEntity = GarmentEntity(
     subtype = subtype,
     displayName = displayName,
     availabilityCode = availability.code,
+    conditionCode = condition.code,
     isFavourite = isFavourite,
     primaryColorCode = primaryColor.color.code,
     primaryColorSourceCode = primaryColor.source.code,
@@ -103,6 +110,9 @@ fun Garment.toEntity(): GarmentEntity = GarmentEntity(
     careNotes = careNotes,
     notes = notes,
     setId = setId,
+    shirtIroningTypeCode = shirtIroningType?.code,
+    customMaxWearsSinceCleaning = customMaxWearsSinceCleaning,
+    customMaxWearsSinceIroning = customMaxWearsSinceIroning,
     availabilityUpdatedAtEpochMs = availabilityUpdatedAtEpochMs,
     createdAtEpochMs = createdAtEpochMs,
     updatedAtEpochMs = updatedAtEpochMs,

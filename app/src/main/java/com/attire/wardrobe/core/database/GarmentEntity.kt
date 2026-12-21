@@ -15,7 +15,8 @@ import androidx.room.PrimaryKey
         Index(value = ["categoryCode"]),
         Index(value = ["primaryColorCode"]),
         Index(value = ["archivedAtEpochMs"]),
-        Index(value = ["setId"])
+        Index(value = ["setId"]),
+        Index(value = ["conditionCode"])
     ]
 )
 data class GarmentEntity(
@@ -25,6 +26,7 @@ data class GarmentEntity(
     val subtype: String?,
     val displayName: String,
     val availabilityCode: String,
+    val conditionCode: String = "READY",
     val isFavourite: Boolean,
     val primaryColorCode: String,
     val primaryColorSourceCode: String,
@@ -46,6 +48,9 @@ data class GarmentEntity(
     val careNotes: String? = null,
     val notes: String?,
     val setId: String?,
+    val shirtIroningTypeCode: String? = null,
+    val customMaxWearsSinceCleaning: Int? = null,
+    val customMaxWearsSinceIroning: Int? = null,
     val availabilityUpdatedAtEpochMs: Long? = null,
     val createdAtEpochMs: Long,
     val updatedAtEpochMs: Long,
