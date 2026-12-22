@@ -51,10 +51,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.attire.wardrobe.core.design.AttireBrandColors
+import com.attire.wardrobe.core.model.DressCodeKind
 import com.attire.wardrobe.core.model.DressCodeSlot
 import com.attire.wardrobe.core.model.DressCodeTemplate
 import com.attire.wardrobe.core.model.GarmentCategory
 import com.attire.wardrobe.core.model.OutfitSlotRole
+import com.attire.wardrobe.core.model.SeasonalClassification
 import com.attire.wardrobe.core.model.SlotRequirement
 import com.attire.wardrobe.data.repository.DressTemplateRepository
 import kotlinx.coroutines.flow.SharingStarted
@@ -224,6 +226,11 @@ fun TemplatesScreen(
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.primary
                         )
+                        Text(
+                            text = "Seasons: ${template.suitableSeasons.joinToString(", ") { it.displayName }} • ${if (template.isEnabled) "Enabled" else "Disabled"}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
@@ -252,16 +259,26 @@ private fun TemplateEditorDialog(
     var name by remember { mutableStateOf(existing?.name ?: "") }
     var description by remember { mutableStateOf(existing?.description ?: "") }
     var requiresMatchingSet by remember { mutableStateOf(existing?.requiresMatchingSet ?: false) }
+    var isEnabled by remember { mutableStateOf(existing?.isEnabled ?: true) }
+    var requiresFormalOuterLayer by remember { mutableStateOf(existing?.requiresFormalOuterLayer ?: true) }
+    var dressCodeKind by remember { mutableStateOf(existing?.dressCodeKind ?: DressCodeKind.GENERAL) }
+    var suitableSeasons by remember {
+        mutableStateOf(existing?.suitableSeasons ?: SeasonalClassification.entries.toSet())
+    }
 
     val editableRoles = listOf(
         OutfitSlotRole.SHIRT to setOf(GarmentCategory.SHIRT, GarmentCategory.CASUAL),
         OutfitSlotRole.TROUSERS to setOf(GarmentCategory.TROUSERS),
         OutfitSlotRole.BLAZER to setOf(GarmentCategory.BLAZER, GarmentCategory.SUIT),
+        OutfitSlotRole.NEHRU_JACKET to setOf(GarmentCategory.NEHRU_JACKET, GarmentCategory.WAISTCOAT),
         OutfitSlotRole.TIE to setOf(GarmentCategory.TIE),
         OutfitSlotRole.SWEATER to setOf(GarmentCategory.SWEATER),
         OutfitSlotRole.OVERCOAT to setOf(GarmentCategory.OVERCOAT),
+        OutfitSlotRole.THERMAL_TOP to setOf(GarmentCategory.THERMAL_INNERWEAR),
+        OutfitSlotRole.THERMAL_BOTTOM to setOf(GarmentCategory.THERMAL_INNERWEAR),
         OutfitSlotRole.SHOES to setOf(GarmentCategory.SHOES),
-        OutfitSlotRole.BELT to setOf(GarmentCategory.BELT)
+        OutfitSlotRole.BELT to setOf(GarmentCategory.BELT),
+        OutfitSlotRole.SOCKS to setOf(GarmentCategory.SOCKS)
     )
 
     var slotRequirements by remember {
@@ -309,6 +326,47 @@ private fun TemplateEditorDialog(
                     )
                     Text("Require matching suit set")
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = requiresFormalOuterLayer,
+                        onCheckedChange = { requiresFormalOuterLayer = it }
+                    )
+                    Text("Require formal upper layer (no shirt-only)")
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = isEnabled,
+                        onCheckedChange = { isEnabled = it }
+                    )
+                    Text("Enabled for recommendations")
+                }
+                Text("Dress code profile", style = MaterialTheme.typography.labelMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    DressCodeKind.entries.forEach { kind ->
+                        FilterChip(
+                            selected = dressCodeKind == kind,
+                            onClick = { dressCodeKind = kind },
+                            label = { Text(kind.displayName) }
+                        )
+                    }
+                }
+                Text("Suitable seasons", style = MaterialTheme.typography.labelMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SeasonalClassification.entries.forEach { season ->
+                        val selected = season in suitableSeasons
+                        FilterChip(
+                            selected = selected,
+                            onClick = {
+                                suitableSeasons = if (selected && suitableSeasons.size > 1) {
+                                    suitableSeasons - season
+                                } else {
+                                    suitableSeasons + season
+                                }
+                            },
+                            label = { Text(season.displayName) }
+                        )
+                    }
+                }
 
                 editableRoles.forEach { (role, _) ->
                     Text(role.displayName, style = MaterialTheme.typography.labelMedium)
@@ -354,7 +412,11 @@ private fun TemplateEditorDialog(
                             requiresMatchingSet = requiresMatchingSet,
                             isBuiltIn = existing?.isBuiltIn ?: false,
                             isDefault = existing?.isDefault ?: false,
-                            isArchived = existing?.isArchived ?: false
+                            isArchived = existing?.isArchived ?: false,
+                            dressCodeKind = dressCodeKind,
+                            suitableSeasons = suitableSeasons,
+                            requiresFormalOuterLayer = requiresFormalOuterLayer,
+                            isEnabled = isEnabled
                         )
                     )
                 }

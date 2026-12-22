@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -13,12 +14,15 @@ import com.attire.wardrobe.core.model.BackgroundWeatherInterval
 import com.attire.wardrobe.core.model.ColdTolerance
 import com.attire.wardrobe.core.model.ExposureLevel
 import com.attire.wardrobe.core.model.GarmentCategory
+import com.attire.wardrobe.core.model.LayerRuleMode
+import com.attire.wardrobe.core.model.LayeringPreference
 import com.attire.wardrobe.core.model.NotificationPrivacyMode
 import com.attire.wardrobe.core.model.ReusabilityConfig
 import com.attire.wardrobe.core.model.RotationPreferenceMode
 import com.attire.wardrobe.core.model.StyleProfile
 import com.attire.wardrobe.core.model.TimeSegment
 import com.attire.wardrobe.core.model.WeatherConnectionStatus
+import com.attire.wardrobe.core.model.WeatherLayerPreferences
 import com.attire.wardrobe.core.model.WeatherRefreshInterval
 import com.attire.wardrobe.core.model.WidgetPrivacyMode
 import com.attire.wardrobe.core.model.WorkingEnvironment
@@ -113,8 +117,25 @@ data class AppearancePreferences(
     val trouserDustyFieldLimit: Int = 1,
     val trouserCustomLimit: Int = 2,
     val defaultWorkingEnvironment: WorkingEnvironment = WorkingEnvironment.NORMAL_MIXED,
-    val overcoatRemovedIndoors: Boolean = true
+    val overcoatRemovedIndoors: Boolean = true,
+    // Simplified Template-Based Redesign & Quick Outfit Check
+    val askDailyOutfitQuestions: Boolean = false,
+    val defaultLayeringPreference: LayeringPreference = LayeringPreference.REMOVABLE,
+    val summerMinC: Double = 24.0,
+    val lightSummerMinC: Double = 18.0,
+    val lightWinterMinC: Double = 12.0,
+    val sweaterRuleMode: LayerRuleMode = LayerRuleMode.RECOMMENDED,
+    val upperThermalRuleMode: LayerRuleMode = LayerRuleMode.RECOMMENDED,
+    val overcoatRuleMode: LayerRuleMode = LayerRuleMode.RECOMMENDED
 ) {
+    fun toWeatherLayerPreferences(): WeatherLayerPreferences = WeatherLayerPreferences(
+        summerMinC = summerMinC,
+        lightSummerMinC = lightSummerMinC,
+        lightWinterMinC = lightWinterMinC,
+        sweaterRule = sweaterRuleMode,
+        upperThermalRule = upperThermalRuleMode,
+        overcoatRule = overcoatRuleMode
+    )
     fun toReusabilityConfig(): ReusabilityConfig = ReusabilityConfig(
         enabled = reusabilityEnabled,
         permapressCoveredLimit = permapressCoveredLimit,
@@ -216,6 +237,14 @@ class AppearancePreferencesRepository(
         val TROUSER_CUSTOM_LIMIT = intPreferencesKey("trouser_custom_limit")
         val DEFAULT_WORKING_ENV = stringPreferencesKey("default_working_env")
         val OVERCOAT_REMOVED_INDOORS = booleanPreferencesKey("overcoat_removed_indoors")
+        val ASK_DAILY_OUTFIT_QUESTIONS = booleanPreferencesKey("ask_daily_outfit_questions")
+        val DEFAULT_LAYERING_PREF = stringPreferencesKey("default_layering_pref")
+        val SUMMER_MIN_C = doublePreferencesKey("summer_min_c")
+        val LIGHT_SUMMER_MIN_C = doublePreferencesKey("light_summer_min_c")
+        val LIGHT_WINTER_MIN_C = doublePreferencesKey("light_winter_min_c")
+        val SWEATER_RULE_MODE = stringPreferencesKey("sweater_rule_mode")
+        val UPPER_THERMAL_RULE_MODE = stringPreferencesKey("upper_thermal_rule_mode")
+        val OVERCOAT_RULE_MODE = stringPreferencesKey("overcoat_rule_mode")
     }
 
     val preferencesFlow: Flow<AppearancePreferences> = dataStore.data.map { prefs ->
@@ -279,7 +308,15 @@ class AppearancePreferencesRepository(
             trouserDustyFieldLimit = prefs[Keys.TROUSER_DUSTY_FIELD_LIMIT] ?: 1,
             trouserCustomLimit = prefs[Keys.TROUSER_CUSTOM_LIMIT] ?: 2,
             defaultWorkingEnvironment = WorkingEnvironment.fromCode(prefs[Keys.DEFAULT_WORKING_ENV]),
-            overcoatRemovedIndoors = prefs[Keys.OVERCOAT_REMOVED_INDOORS] ?: true
+            overcoatRemovedIndoors = prefs[Keys.OVERCOAT_REMOVED_INDOORS] ?: true,
+            askDailyOutfitQuestions = prefs[Keys.ASK_DAILY_OUTFIT_QUESTIONS] ?: false,
+            defaultLayeringPreference = LayeringPreference.fromCode(prefs[Keys.DEFAULT_LAYERING_PREF]),
+            summerMinC = prefs[Keys.SUMMER_MIN_C] ?: 24.0,
+            lightSummerMinC = prefs[Keys.LIGHT_SUMMER_MIN_C] ?: 18.0,
+            lightWinterMinC = prefs[Keys.LIGHT_WINTER_MIN_C] ?: 12.0,
+            sweaterRuleMode = LayerRuleMode.fromCode(prefs[Keys.SWEATER_RULE_MODE]),
+            upperThermalRuleMode = LayerRuleMode.fromCode(prefs[Keys.UPPER_THERMAL_RULE_MODE]),
+            overcoatRuleMode = LayerRuleMode.fromCode(prefs[Keys.OVERCOAT_RULE_MODE])
         )
     }
 
@@ -517,6 +554,29 @@ class AppearancePreferencesRepository(
             prefs[Keys.TROUSER_CUSTOM_LIMIT] = config.trouserCustomLimit
             prefs[Keys.DEFAULT_WORKING_ENV] = config.defaultWorkingEnvironment.code
             prefs[Keys.OVERCOAT_REMOVED_INDOORS] = config.overcoatRemovedIndoors
+        }
+    }
+
+    suspend fun setAskDailyOutfitQuestions(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.ASK_DAILY_OUTFIT_QUESTIONS] = enabled
+        }
+    }
+
+    suspend fun setDefaultLayeringPreference(pref: LayeringPreference) {
+        dataStore.edit { prefs ->
+            prefs[Keys.DEFAULT_LAYERING_PREF] = pref.code
+        }
+    }
+
+    suspend fun updateWeatherLayerPreferences(prefsModel: WeatherLayerPreferences) {
+        dataStore.edit { prefs ->
+            prefs[Keys.SUMMER_MIN_C] = prefsModel.summerMinC
+            prefs[Keys.LIGHT_SUMMER_MIN_C] = prefsModel.lightSummerMinC
+            prefs[Keys.LIGHT_WINTER_MIN_C] = prefsModel.lightWinterMinC
+            prefs[Keys.SWEATER_RULE_MODE] = prefsModel.sweaterRule.code
+            prefs[Keys.UPPER_THERMAL_RULE_MODE] = prefsModel.upperThermalRule.code
+            prefs[Keys.OVERCOAT_RULE_MODE] = prefsModel.overcoatRule.code
         }
     }
 }

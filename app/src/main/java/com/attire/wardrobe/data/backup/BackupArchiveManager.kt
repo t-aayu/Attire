@@ -467,7 +467,7 @@ class BackupArchiveManager(
         val manifest = BackupManifest(
             formatVersion = BackupManifest.CURRENT_FORMAT_VERSION,
             appVersion = BuildConfig.VERSION_NAME,
-            dbSchemaVersion = 9,
+            dbSchemaVersion = 10,
             rulePackVersion = AppVersionInfo.RULEBOOK_VERSION,
             createdAtEpochMs = now,
             isEncrypted = encrypt,
@@ -1223,6 +1223,13 @@ class BackupArchiveManager(
                     isBuiltIn = t.template.isBuiltIn,
                     isDefault = t.template.isDefault,
                     isArchived = t.template.isArchived,
+                    dressCodeKindCode = t.template.dressCodeKindCode,
+                    associatedDressCodesCsv = t.template.associatedDressCodesCsv,
+                    suitableSeasonsCsv = t.template.suitableSeasonsCsv,
+                    requiresFormalOuterLayer = t.template.requiresFormalOuterLayer,
+                    isEnabled = t.template.isEnabled,
+                    isBandhgalaCeremonial = t.template.isBandhgalaCeremonial,
+                    approvedWeatherLayersCsv = t.template.approvedWeatherLayersCsv,
                     createdAtEpochMs = t.template.createdAtEpochMs,
                     updatedAtEpochMs = t.template.updatedAtEpochMs,
                     slots = t.slots.map { sl ->
@@ -1250,6 +1257,9 @@ class BackupArchiveManager(
                     isCompliantWithTemplate = so.outfit.isCompliantWithTemplate,
                     lockedGarmentIdsCsv = so.outfit.lockedGarmentIdsCsv,
                     excludedGarmentIdsCsv = so.outfit.excludedGarmentIdsCsv,
+                    dailyThermalPrefCode = so.outfit.dailyThermalPrefCode,
+                    layeringPrefCode = so.outfit.layeringPrefCode,
+                    manualSeasonCode = so.outfit.manualSeasonCode,
                     updatedAtEpochMs = so.outfit.updatedAtEpochMs,
                     items = so.items.map { i ->
                         BackupSelectedOutfitItem(i.selectedOutfitId, i.roleCode, i.garmentId, i.displayNameSnapshot, i.primaryColorCodeSnapshot, i.categoryCodeSnapshot)
@@ -1517,7 +1527,24 @@ private fun BackupGarmentSetMember.toEntity() = GarmentSetMemberEntity(
 )
 
 private fun BackupDressTemplate.toEntity() = DressTemplateEntity(
-    id, name, description, version, prohibitedCategoriesCsv, requiresMatchingSet, isBuiltIn, isDefault, isArchived, createdAtEpochMs, updatedAtEpochMs
+    id = id,
+    name = name,
+    description = description,
+    version = version,
+    prohibitedCategoriesCsv = prohibitedCategoriesCsv,
+    requiresMatchingSet = requiresMatchingSet,
+    isBuiltIn = isBuiltIn,
+    isDefault = isDefault,
+    isArchived = isArchived,
+    dressCodeKindCode = dressCodeKindCode,
+    associatedDressCodesCsv = associatedDressCodesCsv,
+    suitableSeasonsCsv = suitableSeasonsCsv,
+    requiresFormalOuterLayer = requiresFormalOuterLayer,
+    isEnabled = isEnabled,
+    isBandhgalaCeremonial = isBandhgalaCeremonial,
+    approvedWeatherLayersCsv = approvedWeatherLayersCsv,
+    createdAtEpochMs = createdAtEpochMs,
+    updatedAtEpochMs = updatedAtEpochMs
 )
 
 private fun BackupDressTemplateSlot.toEntity() = DressTemplateSlotEntity(
@@ -1525,9 +1552,28 @@ private fun BackupDressTemplateSlot.toEntity() = DressTemplateSlotEntity(
 )
 
 private fun BackupSelectedOutfit.toEntity() = SelectedOutfitEntity(
-    id, localDateIso, zoneId, segmentCode, templateId, templateVersion, styleProfileCode, exposureCode,
-    coldToleranceCode, weatherTempC, weatherIsRainy, weatherIsWindy, weatherSourceCode, sourceCode,
-    rulePackVersion, isCompliantWithTemplate, lockedGarmentIdsCsv, excludedGarmentIdsCsv, updatedAtEpochMs
+    id = id,
+    localDateIso = localDateIso,
+    zoneId = zoneId,
+    segmentCode = segmentCode,
+    templateId = templateId,
+    templateVersion = templateVersion,
+    styleProfileCode = styleProfileCode,
+    exposureCode = exposureCode,
+    coldToleranceCode = coldToleranceCode,
+    weatherTempC = weatherTempC,
+    weatherIsRainy = weatherIsRainy,
+    weatherIsWindy = weatherIsWindy,
+    weatherSourceCode = weatherSourceCode,
+    sourceCode = sourceCode,
+    rulePackVersion = rulePackVersion,
+    isCompliantWithTemplate = isCompliantWithTemplate,
+    lockedGarmentIdsCsv = lockedGarmentIdsCsv,
+    excludedGarmentIdsCsv = excludedGarmentIdsCsv,
+    dailyThermalPrefCode = dailyThermalPrefCode,
+    layeringPrefCode = layeringPrefCode,
+    manualSeasonCode = manualSeasonCode,
+    updatedAtEpochMs = updatedAtEpochMs
 )
 
 private fun BackupSelectedOutfitItem.toEntity() = SelectedOutfitItemEntity(

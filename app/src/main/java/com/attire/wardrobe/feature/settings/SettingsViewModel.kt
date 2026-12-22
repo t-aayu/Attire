@@ -96,6 +96,24 @@ class SettingsViewModel(
         }
     }
 
+    fun setAskDailyOutfitQuestions(enabled: Boolean) {
+        viewModelScope.launch {
+            preferencesRepository.setAskDailyOutfitQuestions(enabled)
+        }
+    }
+
+    fun setDefaultLayeringPreference(pref: com.attire.wardrobe.core.model.LayeringPreference) {
+        viewModelScope.launch {
+            preferencesRepository.setDefaultLayeringPreference(pref)
+        }
+    }
+
+    fun updateWeatherLayerPreferences(prefsModel: com.attire.wardrobe.core.model.WeatherLayerPreferences) {
+        viewModelScope.launch {
+            preferencesRepository.updateWeatherLayerPreferences(prefsModel)
+        }
+    }
+
     fun setPostWearPromptEnabled(enabled: Boolean) {
         viewModelScope.launch {
             preferencesRepository.setPostWearPromptEnabled(enabled)

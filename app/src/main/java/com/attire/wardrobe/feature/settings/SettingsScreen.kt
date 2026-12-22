@@ -4,6 +4,8 @@ import android.os.Build
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -38,6 +41,7 @@ import com.attire.wardrobe.core.model.StyleProfile
 import com.attire.wardrobe.core.preferences.AppearancePreferences
 import com.attire.wardrobe.core.preferences.ThemeMode
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     preferences: AppearancePreferences,
@@ -62,6 +66,9 @@ fun SettingsScreen(
     onOpenAbout: () -> Unit = {},
     onUpdateReusabilityConfig: (com.attire.wardrobe.core.model.ReusabilityConfig) -> Unit = {},
     onConvertLegacyWaistcoats: () -> Unit = {},
+    onSetAskDailyOutfitQuestions: (Boolean) -> Unit = {},
+    onSetDefaultLayeringPreference: (com.attire.wardrobe.core.model.LayeringPreference) -> Unit = {},
+    onUpdateWeatherLayerPreferences: (com.attire.wardrobe.core.model.WeatherLayerPreferences) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showFeedbackDialog by remember { mutableStateOf(false) }
@@ -422,6 +429,70 @@ fun SettingsScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Text("Convert Legacy Waistcoats to Nehru Jacket")
+        }
+
+        HorizontalDivider()
+
+        Text(
+            text = "Weather & Layering Preferences",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "Ask daily outfit questions before generation",
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f)
+            )
+            androidx.compose.material3.Switch(
+                checked = preferences.askDailyOutfitQuestions,
+                onCheckedChange = onSetAskDailyOutfitQuestions
+            )
+        }
+        Text("Default layering preference", style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            com.attire.wardrobe.core.model.LayeringPreference.entries.forEach { lp ->
+                FilterChip(
+                    selected = preferences.defaultLayeringPreference == lp,
+                    onClick = { onSetDefaultLayeringPreference(lp) },
+                    label = { Text(lp.displayName) }
+                )
+            }
+        }
+        val wlPrefs = preferences.toWeatherLayerPreferences()
+        Text("Sweater (< 12°C)", style = MaterialTheme.typography.labelMedium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            com.attire.wardrobe.core.model.LayerRuleMode.entries.forEach { mode ->
+                FilterChip(
+                    selected = wlPrefs.sweaterRule == mode,
+                    onClick = { onUpdateWeatherLayerPreferences(wlPrefs.copy(sweaterRule = mode)) },
+                    label = { Text(mode.displayName) }
+                )
+            }
+        }
+        Text("Upper Thermal (< 8°C)", style = MaterialTheme.typography.labelMedium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            com.attire.wardrobe.core.model.LayerRuleMode.entries.forEach { mode ->
+                FilterChip(
+                    selected = wlPrefs.upperThermalRule == mode,
+                    onClick = { onUpdateWeatherLayerPreferences(wlPrefs.copy(upperThermalRule = mode)) },
+                    label = { Text(mode.displayName) }
+                )
+            }
+        }
+        Text("Overcoat (< 5°C outdoors)", style = MaterialTheme.typography.labelMedium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            com.attire.wardrobe.core.model.LayerRuleMode.entries.forEach { mode ->
+                FilterChip(
+                    selected = wlPrefs.overcoatRule == mode,
+                    onClick = { onUpdateWeatherLayerPreferences(wlPrefs.copy(overcoatRule = mode)) },
+                    label = { Text(mode.displayName) }
+                )
+            }
         }
 
         HorizontalDivider()

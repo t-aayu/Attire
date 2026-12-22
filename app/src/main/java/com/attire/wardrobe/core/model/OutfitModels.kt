@@ -87,6 +87,98 @@ data class DressCodeSlot(
     val requiresMatchingSet: Boolean = false
 )
 
+enum class SeasonalClassification(
+    val code: String,
+    val displayName: String
+) {
+    SUMMER("SUMMER", "Summer"),
+    LIGHT_SUMMER("LIGHT_SUMMER", "Light Summer"),
+    LIGHT_WINTER("LIGHT_WINTER", "Light Winter"),
+    WINTER("WINTER", "Winter");
+
+    companion object {
+        fun fromCode(code: String?): SeasonalClassification? =
+            entries.firstOrNull { it.code == code }
+    }
+}
+
+enum class LayerRuleMode(val code: String, val displayName: String) {
+    OPTIONAL("OPTIONAL", "Optional"),
+    RECOMMENDED("RECOMMENDED", "Recommended"),
+    REQUIRED("REQUIRED", "Required by my weather preference");
+
+    companion object {
+        fun fromCode(code: String?): LayerRuleMode =
+            entries.firstOrNull { it.code == code } ?: RECOMMENDED
+    }
+}
+
+data class WeatherLayerPreferences(
+    val summerMinC: Double = 24.0,
+    val lightSummerMinC: Double = 18.0,
+    val lightWinterMinC: Double = 12.0,
+    val sweaterOrThermalBelowC: Double = 12.0,
+    val sweaterRule: LayerRuleMode = LayerRuleMode.RECOMMENDED,
+    val upperThermalBelowC: Double = 8.0,
+    val upperThermalRule: LayerRuleMode = LayerRuleMode.RECOMMENDED,
+    val lowerThermalBelowC: Double = 6.0,
+    val lowerThermalRule: LayerRuleMode = LayerRuleMode.OPTIONAL,
+    val overcoatBelowC: Double = 5.0,
+    val overcoatRequiresOutdoor: Boolean = true,
+    val overcoatRule: LayerRuleMode = LayerRuleMode.RECOMMENDED
+) {
+    fun classify(effectiveTempC: Double): SeasonalClassification = when {
+        effectiveTempC >= summerMinC -> SeasonalClassification.SUMMER
+        effectiveTempC >= lightSummerMinC -> SeasonalClassification.LIGHT_SUMMER
+        effectiveTempC >= lightWinterMinC -> SeasonalClassification.LIGHT_WINTER
+        else -> SeasonalClassification.WINTER
+    }
+}
+
+enum class DressCodeKind(val code: String, val displayName: String) {
+    GENERAL("GENERAL", "General Professional"),
+    ACADEMY_FORMAL("ACADEMY_FORMAL", "Academy Formal (LBSNAA)"),
+    ACADEMY_CEREMONIAL("ACADEMY_CEREMONIAL", "Academy Ceremonial (Bandhgala)"),
+    ACADEMY_INFORMAL("ACADEMY_INFORMAL", "Academy Informal"),
+    CASUAL("CASUAL", "Casual"),
+    PHYSICAL_TRAINING("PHYSICAL_TRAINING", "Physical Training"),
+    CUSTOM("CUSTOM", "Custom");
+
+    val isAcademyProfile: Boolean
+        get() = this == ACADEMY_FORMAL || this == ACADEMY_CEREMONIAL || this == ACADEMY_INFORMAL
+
+    companion object {
+        fun fromCode(code: String?): DressCodeKind =
+            entries.firstOrNull { it.code == code } ?: GENERAL
+    }
+}
+
+enum class DailyThermalPreference(
+    val code: String,
+    val displayName: String,
+    val tempOffsetC: Double
+) {
+    COLDER_THAN_USUAL("COLDER_THAN_USUAL", "Colder than usual", -2.0),
+    NORMAL("NORMAL", "Normal comfort", 0.0),
+    WARMER_THAN_USUAL("WARMER_THAN_USUAL", "Warmer than usual", 2.0);
+
+    companion object {
+        fun fromCode(code: String?): DailyThermalPreference =
+            entries.firstOrNull { it.code == code } ?: NORMAL
+    }
+}
+
+enum class LayeringPreference(val code: String, val displayName: String) {
+    MINIMAL("MINIMAL", "Keep layers minimal"),
+    REMOVABLE("REMOVABLE", "Prefer removable layers"),
+    WARMTH_PRIORITY("WARMTH_PRIORITY", "Prioritise warmth");
+
+    companion object {
+        fun fromCode(code: String?): LayeringPreference =
+            entries.firstOrNull { it.code == code } ?: REMOVABLE
+    }
+}
+
 data class DressCodeTemplate(
     val id: String = UUID.randomUUID().toString(),
     val name: String,
@@ -97,7 +189,14 @@ data class DressCodeTemplate(
     val requiresMatchingSet: Boolean = false,
     val isBuiltIn: Boolean = false,
     val isDefault: Boolean = false,
-    val isArchived: Boolean = false
+    val isArchived: Boolean = false,
+    val dressCodeKind: DressCodeKind = DressCodeKind.GENERAL,
+    val associatedDressCodes: Set<String> = emptySet(),
+    val suitableSeasons: Set<SeasonalClassification> = SeasonalClassification.entries.toSet(),
+    val requiresFormalOuterLayer: Boolean = false,
+    val isEnabled: Boolean = true,
+    val isBandhgalaCeremonial: Boolean = false,
+    val approvedWeatherLayers: Set<OutfitSlotRole> = emptySet()
 )
 
 enum class ColdTolerance(val code: String, val displayName: String, val warmthOffset: Int) {
@@ -188,5 +287,20 @@ data class OutfitContext(
     val sessionExcludedOutfitFingerprints: Set<String> = emptySet(),
     val workingEnvironment: WorkingEnvironment = WorkingEnvironment.NORMAL_MIXED,
     val overcoatRemovedIndoors: Boolean = true,
-    val allowReusabilityOverride: Boolean = false
+    val allowReusabilityOverride: Boolean = false,
+    val manualSeasonOverride: SeasonalClassification? = null,
+    val dailyThermalPreference: DailyThermalPreference = DailyThermalPreference.NORMAL,
+    val layeringPreference: LayeringPreference = LayeringPreference.REMOVABLE,
+    val confirmUncertainAcademyAttributes: Boolean = false,
+    val adviseAcademyMuffler: Boolean = false
+)
+
+data class OutfitAdjustmentProposal(
+    val retainedItems: List<OutfitItem>,
+    val addedItems: List<OutfitItem>,
+    val removedItems: List<OutfitItem>,
+    val replacedItems: List<Pair<OutfitItem, OutfitItem>>,
+    val reasons: List<String>,
+    val requiresFullRegeneration: Boolean,
+    val suggestedOutfit: Outfit?
 )

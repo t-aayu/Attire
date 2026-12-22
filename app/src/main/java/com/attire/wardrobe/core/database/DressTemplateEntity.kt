@@ -22,6 +22,13 @@ data class DressTemplateEntity(
     val isBuiltIn: Boolean,
     val isDefault: Boolean,
     val isArchived: Boolean,
+    val dressCodeKindCode: String = "GENERAL",
+    val associatedDressCodesCsv: String = "",
+    val suitableSeasonsCsv: String = "SUMMER,LIGHT_SUMMER,LIGHT_WINTER,WINTER",
+    val requiresFormalOuterLayer: Boolean = false,
+    val isEnabled: Boolean = true,
+    val isBandhgalaCeremonial: Boolean = false,
+    val approvedWeatherLayersCsv: String = "",
     val createdAtEpochMs: Long,
     val updatedAtEpochMs: Long
 )

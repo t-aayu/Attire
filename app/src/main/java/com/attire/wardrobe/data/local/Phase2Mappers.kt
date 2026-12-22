@@ -7,16 +7,20 @@ import com.attire.wardrobe.core.database.SelectedOutfitEntity
 import com.attire.wardrobe.core.database.SelectedOutfitItemEntity
 import com.attire.wardrobe.core.database.SelectedOutfitWithItems
 import com.attire.wardrobe.core.model.ColdTolerance
+import com.attire.wardrobe.core.model.DailyThermalPreference
+import com.attire.wardrobe.core.model.DressCodeKind
 import com.attire.wardrobe.core.model.DressCodeSlot
 import com.attire.wardrobe.core.model.DressCodeTemplate
 import com.attire.wardrobe.core.model.ExposureLevel
 import com.attire.wardrobe.core.model.GarmentCategory
 import com.attire.wardrobe.core.model.GarmentColor
+import com.attire.wardrobe.core.model.LayeringPreference
 import com.attire.wardrobe.core.model.Outfit
 import com.attire.wardrobe.core.model.OutfitContext
 import com.attire.wardrobe.core.model.OutfitItem
 import com.attire.wardrobe.core.model.OutfitSlotRole
 import com.attire.wardrobe.core.model.OutfitSource
+import com.attire.wardrobe.core.model.SeasonalClassification
 import com.attire.wardrobe.core.model.SlotRequirement
 import com.attire.wardrobe.core.model.StyleProfile
 import com.attire.wardrobe.core.model.TimeSegment
@@ -46,7 +50,24 @@ fun DressTemplateWithSlots.toDomain(): DressCodeTemplate = DressCodeTemplate(
     requiresMatchingSet = template.requiresMatchingSet,
     isBuiltIn = template.isBuiltIn,
     isDefault = template.isDefault,
-    isArchived = template.isArchived
+    isArchived = template.isArchived,
+    dressCodeKind = DressCodeKind.fromCode(template.dressCodeKindCode),
+    associatedDressCodes = template.associatedDressCodesCsv
+        .split(',')
+        .mapNotNull { it.trim().takeIf(String::isNotEmpty) }
+        .toSet(),
+    suitableSeasons = template.suitableSeasonsCsv
+        .split(',')
+        .mapNotNull { SeasonalClassification.fromCode(it.trim()) }
+        .toSet()
+        .ifEmpty { SeasonalClassification.entries.toSet() },
+    requiresFormalOuterLayer = template.requiresFormalOuterLayer,
+    isEnabled = template.isEnabled,
+    isBandhgalaCeremonial = template.isBandhgalaCeremonial,
+    approvedWeatherLayers = template.approvedWeatherLayersCsv
+        .split(',')
+        .mapNotNull { t -> t.trim().takeIf(String::isNotEmpty)?.let(OutfitSlotRole::fromCode) }
+        .toSet()
 )
 
 fun DressCodeTemplate.toEntity(now: Long): DressTemplateEntity = DressTemplateEntity(
@@ -59,6 +80,13 @@ fun DressCodeTemplate.toEntity(now: Long): DressTemplateEntity = DressTemplateEn
     isBuiltIn = isBuiltIn,
     isDefault = isDefault,
     isArchived = isArchived,
+    dressCodeKindCode = dressCodeKind.code,
+    associatedDressCodesCsv = associatedDressCodes.joinToString(","),
+    suitableSeasonsCsv = suitableSeasons.joinToString(",") { it.code },
+    requiresFormalOuterLayer = requiresFormalOuterLayer,
+    isEnabled = isEnabled,
+    isBandhgalaCeremonial = isBandhgalaCeremonial,
+    approvedWeatherLayersCsv = approvedWeatherLayers.joinToString(",") { it.code },
     createdAtEpochMs = now,
     updatedAtEpochMs = now
 )
@@ -109,7 +137,10 @@ fun SelectedOutfitWithItems.toDomain(): PersistedOutfitSelection {
         excludedGarmentIds = entity.excludedGarmentIdsCsv
             .split(',')
             .mapNotNull { it.trim().takeIf(String::isNotEmpty) }
-            .toSet()
+            .toSet(),
+        manualSeasonOverride = SeasonalClassification.fromCode(entity.manualSeasonCode),
+        dailyThermalPreference = DailyThermalPreference.fromCode(entity.dailyThermalPrefCode),
+        layeringPreference = LayeringPreference.fromCode(entity.layeringPrefCode)
     )
 
     val domainOutfit = Outfit(
@@ -157,6 +188,9 @@ fun PersistedOutfitSelection.toEntity(garmentCategories: Map<String, GarmentCate
         isCompliantWithTemplate = outfit.isCompliantWithTemplate,
         lockedGarmentIdsCsv = context.lockedGarmentIds.joinToString(","),
         excludedGarmentIdsCsv = context.excludedGarmentIds.joinToString(","),
+        dailyThermalPrefCode = context.dailyThermalPreference.code,
+        layeringPrefCode = context.layeringPreference.code,
+        manualSeasonCode = context.manualSeasonOverride?.code,
         updatedAtEpochMs = updatedAtEpochMs
     )
 

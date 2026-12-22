@@ -64,7 +64,10 @@ data class DayPlanSlotConfig(
     val occasion: String? = null,
     val notes: String? = null,
     val manualWeather: WeatherContext? = null,
-    val isDateOverride: Boolean = false
+    val isDateOverride: Boolean = false,
+    val exposure: ExposureLevel? = null,
+    val dailyThermalPreference: DailyThermalPreference = DailyThermalPreference.NORMAL,
+    val layeringPreference: LayeringPreference? = null
 )
 
 data class MultiDayPlanRequest(
@@ -88,6 +91,10 @@ data class MultiDayPlanRequest(
     val maintenanceEvents: List<GarmentMaintenanceEvent> = emptyList(),
     val reusabilityConfig: ReusabilityConfig = ReusabilityConfig(),
     val workingEnvironment: WorkingEnvironment = WorkingEnvironment.NORMAL_MIXED,
+    val weatherLayerPreferences: WeatherLayerPreferences = WeatherLayerPreferences(),
+    val approvedTemplates: List<DressCodeTemplate> = emptyList(),
+    val defaultExposure: ExposureLevel = ExposureLevel.MIXED,
+    val defaultLayeringPreference: LayeringPreference = LayeringPreference.REMOVABLE,
     val zoneId: String = "UTC",
     val maxDaysLimit: Int = 14
 )

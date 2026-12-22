@@ -11,7 +11,9 @@ import com.attire.wardrobe.core.model.OutfitFeedback
 import com.attire.wardrobe.core.model.ReusabilityConfig
 import com.attire.wardrobe.core.model.RotationConfig
 import com.attire.wardrobe.core.model.ScoringWeights
+import com.attire.wardrobe.core.model.SeasonalClassification
 import com.attire.wardrobe.core.model.WearRecord
+import com.attire.wardrobe.core.model.WeatherLayerPreferences
 
 enum class RuleCategory(val code: String) {
     HARD_CONSTRAINT("HARD_CONSTRAINT"),
@@ -89,7 +91,9 @@ data class RecommendationRequest(
     val ruleCustomization: RuleCustomizationState = RuleCustomizationState(),
     val weights: ScoringWeights = ScoringWeights(),
     val maxAlternatives: Int = 5,
-    val timeBudgetMs: Long = 1000L
+    val timeBudgetMs: Long = 1000L,
+    val weatherLayerPreferences: WeatherLayerPreferences = WeatherLayerPreferences(),
+    val approvedTemplates: List<DressCodeTemplate> = emptyList()
 )
 
 data class RecommendationResult(
@@ -98,7 +102,13 @@ data class RecommendationResult(
     val diagnostics: List<RejectionDiagnostic>,
     val weatherUsed: Boolean,
     val lowStyleConfidence: Boolean,
-    val timedOut: Boolean = false
+    val timedOut: Boolean = false,
+    val resolvedSeason: SeasonalClassification? = null,
+    val selectedTemplateId: String? = null,
+    val selectedTemplateName: String? = null,
+    val recommendedLayers: Set<com.attire.wardrobe.core.model.OutfitSlotRole> = emptySet(),
+    val requiredLayers: Set<com.attire.wardrobe.core.model.OutfitSlotRole> = emptySet(),
+    val appearanceReminders: List<String> = emptyList()
 )
 
 /**

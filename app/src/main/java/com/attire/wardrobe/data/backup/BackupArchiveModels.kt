@@ -14,7 +14,7 @@ data class BackupManifest(
     val fileSha256: Map<String, String>
 ) {
     companion object {
-        const val CURRENT_FORMAT_VERSION = 4
+        const val CURRENT_FORMAT_VERSION = 5
     }
 }
 
@@ -134,6 +134,13 @@ data class BackupDressTemplate(
     val isBuiltIn: Boolean,
     val isDefault: Boolean,
     val isArchived: Boolean,
+    val dressCodeKindCode: String = "GENERAL",
+    val associatedDressCodesCsv: String = "",
+    val suitableSeasonsCsv: String = "SUMMER,LIGHT_SUMMER,LIGHT_WINTER,WINTER",
+    val requiresFormalOuterLayer: Boolean = false,
+    val isEnabled: Boolean = true,
+    val isBandhgalaCeremonial: Boolean = false,
+    val approvedWeatherLayersCsv: String = "",
     val createdAtEpochMs: Long,
     val updatedAtEpochMs: Long,
     val slots: List<BackupDressTemplateSlot> = emptyList()
@@ -169,6 +176,9 @@ data class BackupSelectedOutfit(
     val isCompliantWithTemplate: Boolean,
     val lockedGarmentIdsCsv: String,
     val excludedGarmentIdsCsv: String,
+    val dailyThermalPrefCode: String = "NORMAL",
+    val layeringPrefCode: String = "REMOVABLE",
+    val manualSeasonCode: String? = null,
     val updatedAtEpochMs: Long,
     val items: List<BackupSelectedOutfitItem> = emptyList()
 )
@@ -377,6 +387,13 @@ data class BackupDressSchedule(
     val name: String,
     val description: String? = null,
     val isArchived: Boolean,
+    val dressCodeKindCode: String = "GENERAL",
+    val associatedDressCodesCsv: String = "",
+    val suitableSeasonsCsv: String = "SUMMER,LIGHT_SUMMER,LIGHT_WINTER,WINTER",
+    val requiresFormalOuterLayer: Boolean = false,
+    val isEnabled: Boolean = true,
+    val isBandhgalaCeremonial: Boolean = false,
+    val approvedWeatherLayersCsv: String = "",
     val createdAtEpochMs: Long,
     val updatedAtEpochMs: Long,
     val entries: List<BackupDressScheduleEntry> = emptyList()

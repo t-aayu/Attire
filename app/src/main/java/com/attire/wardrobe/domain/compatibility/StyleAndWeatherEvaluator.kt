@@ -2,12 +2,15 @@ package com.attire.wardrobe.domain.compatibility
 
 import com.attire.wardrobe.core.model.ColorFamily
 import com.attire.wardrobe.core.model.ColorLightness
+import com.attire.wardrobe.core.model.DailyThermalPreference
+import com.attire.wardrobe.core.model.DressCodeKind
 import com.attire.wardrobe.core.model.ExposureLevel
 import com.attire.wardrobe.core.model.Garment
 import com.attire.wardrobe.core.model.GarmentCategory
 import com.attire.wardrobe.core.model.GarmentColor
 import com.attire.wardrobe.core.model.GarmentPattern
 import com.attire.wardrobe.core.model.GarmentWarmth
+import com.attire.wardrobe.core.model.LayeringPreference
 import com.attire.wardrobe.core.model.OutfitContext
 import com.attire.wardrobe.core.model.OutfitSlotRole
 import com.attire.wardrobe.core.model.ScoringWeights
@@ -36,7 +39,8 @@ object StyleAndWeatherEvaluator {
         context: OutfitContext,
         weights: ScoringWeights,
         historySnapshot: HistoryAndPreferenceEvaluator.HistorySnapshot? = null,
-        ruleCustomization: RuleCustomizationState = RuleCustomizationState()
+        ruleCustomization: RuleCustomizationState = RuleCustomizationState(),
+        dressCodeKind: DressCodeKind = DressCodeKind.GENERAL
     ): EvaluationOutput {
         val explanations = mutableListOf<String>()
         val warnings = mutableListOf<String>()
@@ -236,6 +240,22 @@ object StyleAndWeatherEvaluator {
         }
         val finalColourScore = if (!hasKnownColourRule) 50.0 else colourScore.coerceIn(0.0, 100.0)
 
+        // Academy Formal soft preferences (Redesign §11.1)
+        val socks = assignments[OutfitSlotRole.SOCKS]
+        if (dressCodeKind == DressCodeKind.ACADEMY_FORMAL) {
+            if (shirt != null && tie != null &&
+                shirt.primaryColor.color.lightness == ColorLightness.LIGHT &&
+                tie.primaryColor.color.lightness == ColorLightness.DARK
+            ) {
+                colourScore += 5.0
+                hasKnownColourRule = true
+            }
+            if (socks != null && socks.primaryColor.color.lightness == ColorLightness.DARK) {
+                colourScore += 3.0
+                hasKnownColourRule = true
+            }
+        }
+
         // --- 2. Pattern & Stylistic Score (R19-R28) ---
         var patternScore = 70.0
         var hasKnownPatternRule = false
@@ -426,7 +446,11 @@ object StyleAndWeatherEvaluator {
             else -> 7..11
         }
 
-        var shift = context.coldTolerance.warmthOffset
+        var shift = context.coldTolerance.warmthOffset + when (context.dailyThermalPreference) {
+            DailyThermalPreference.COLDER_THAN_USUAL -> 1
+            DailyThermalPreference.NORMAL -> 0
+            DailyThermalPreference.WARMER_THAN_USUAL -> -1
+        }
         // Avoid double-counting wind if feels-like range is already provided by WeatherAPI
         val hasFeelsLikeRange = weather.feelsLikeMinC != null || weather.feelsLikeMaxC != null
         if (context.exposure == ExposureLevel.PROLONGED_OUTDOORS || (!hasFeelsLikeRange && weather.isWindy)) {
@@ -483,6 +507,18 @@ object StyleAndWeatherEvaluator {
         val hasRemovableLayer = assignments.containsKey(OutfitSlotRole.SWEATER) ||
             assignments.containsKey(OutfitSlotRole.BLAZER) ||
             assignments.containsKey(OutfitSlotRole.OVERCOAT)
+        val hasWideSwing = weather.minTempC != null && weather.maxTempC != null &&
+            (weather.maxTempC - weather.minTempC) >= 8.0
+        if (context.layeringPreference == LayeringPreference.REMOVABLE && hasWideSwing && hasRemovableLayer) {
+            score = (score + 4.0).coerceIn(0.0, 100.0)
+        } else if (context.layeringPreference == LayeringPreference.MINIMAL) {
+            val extraOptionalLayers = listOf(OutfitSlotRole.SWEATER, OutfitSlotRole.OVERCOAT).count {
+                assignments.containsKey(it)
+            }
+            if (extraOptionalLayers == 0) {
+                score = (score + 4.0).coerceIn(0.0, 100.0)
+            }
+        }
         val tempSpan = if (weather.minTempC != null && weather.maxTempC != null) {
             weather.maxTempC - weather.minTempC
         } else {

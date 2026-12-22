@@ -57,6 +57,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -78,15 +79,18 @@ import com.attire.wardrobe.core.design.EmptyStateCard
 import com.attire.wardrobe.core.design.GarmentColorDot
 import com.attire.wardrobe.core.design.LocalPhotoImage
 import com.attire.wardrobe.core.design.categoryIcon
+import com.attire.wardrobe.core.model.DailyThermalPreference
 import com.attire.wardrobe.core.model.DressCodeTemplate
 import com.attire.wardrobe.core.model.ExposureLevel
 import com.attire.wardrobe.core.model.FeedbackReason
 import com.attire.wardrobe.core.model.FeedbackType
 import com.attire.wardrobe.core.model.Garment
 import com.attire.wardrobe.core.model.GarmentAvailability
+import com.attire.wardrobe.core.model.LayeringPreference
 import com.attire.wardrobe.core.model.Outfit
 import com.attire.wardrobe.core.model.OutfitItem
 import com.attire.wardrobe.core.model.OutfitSlotRole
+import com.attire.wardrobe.core.model.SeasonalClassification
 import com.attire.wardrobe.core.model.StyleProfile
 import com.attire.wardrobe.core.model.TimeSegment
 import com.attire.wardrobe.core.model.WearRecord
@@ -134,6 +138,13 @@ fun TodayScreen(
     onBlockPairing: (String, String) -> Unit = { _, _ -> },
     onOpenHistory: () -> Unit = {},
     onOpenFavouriteOutfits: () -> Unit = {},
+    onOpenQuickOutfitCheck: () -> Unit = {},
+    onDismissQuickOutfitCheck: () -> Unit = {},
+    onApplyQuickOutfitCheck: (DailyThermalPreference, ExposureLevel, TimeSegment, LayeringPreference, SeasonalClassification?, Boolean) -> Unit = { _, _, _, _, _, _ -> },
+    onGenerateActionTapped: () -> Unit = { onGenerateOutfit(false) },
+    onApplyProposedAdjustment: () -> Unit = {},
+    onKeepOriginalFromProposal: () -> Unit = {},
+    onRegenerateFromProposal: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showTemplateSheet by remember { mutableStateOf(false) }
@@ -416,12 +427,43 @@ fun TodayScreen(
             }
         }
 
+        // Compact Today's Preferences row (Addendum §11)
+        OutlinedCard(
+            onClick = onOpenQuickOutfitCheck,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Today's Preferences",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    Text(
+                        text = "${uiState.dailyThermalPreference.displayName} · ${uiState.exposure.displayName} · ${uiState.segment.displayName} · ${uiState.layeringPreference.displayName}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                TextButton(onClick = onOpenQuickOutfitCheck) {
+                    Text("Adjust")
+                }
+            }
+        }
+
         val outfit = uiState.displayedOutfit
         if (outfit == null && uiState.diagnostics.isEmpty()) {
             EmptyStateCard(
                 icon = Icons.Outlined.AutoAwesome,
                 title = "Ready to recommend for ${uiState.activeTemplate.name}",
-                description = "Tap Generate Outfit to find the best coordinated combination from your ${uiState.activeGarmentCount} active garments.",
+                description = "Tap Quick Generate to use defaults, or Customise & Generate to answer 4 quick context questions.",
                 footnote = "Profile: ${uiState.styleProfile.displayName}"
             )
             Row(
@@ -429,21 +471,27 @@ fun TodayScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Button(
-                    onClick = { onGenerateOutfit(false) },
+                    onClick = onGenerateActionTapped,
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Outlined.AutoAwesome, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
-                    Text("Generate Outfit")
+                    Text("Quick Generate")
                 }
                 OutlinedButton(
-                    onClick = onOpenManualBuilder,
+                    onClick = onOpenQuickOutfitCheck,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(Icons.Outlined.Build, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
-                    Text("Build Manually")
+                    Text("Customise & Generate")
                 }
+            }
+            OutlinedButton(
+                onClick = onOpenManualBuilder,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(Icons.Outlined.Build, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text("Build Manually")
             }
         } else if (outfit == null) {
             // No valid outfit diagnostics
@@ -525,10 +573,27 @@ fun TodayScreen(
                                 color = MaterialTheme.colorScheme.primary
                             )
                             Text(
-                                text = "${uiState.activeTemplate.name} • ${uiState.styleProfile.displayName}",
+                                text = "${uiState.activeTemplate.name} • ${uiState.styleProfile.displayName}" +
+                                    (uiState.resolvedSeason?.let { " • ${it.displayName}" } ?: ""),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
+                            if (uiState.recommendedLayers.isNotEmpty() || uiState.requiredLayers.isNotEmpty()) {
+                                val layerNames = (uiState.requiredLayers + uiState.recommendedLayers)
+                                    .joinToString(", ") { it.displayName }
+                                Text(
+                                    text = "Suggested layers: $layerNames",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            if (uiState.appearanceReminders.isNotEmpty()) {
+                                Text(
+                                    text = "Reminders: ${uiState.appearanceReminders.joinToString(" · ")}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
                         if (uiState.isSavedSelection) {
                             Surface(
@@ -726,6 +791,179 @@ fun TodayScreen(
                 }
             }
         }
+    }
+
+    // Quick Outfit Check Bottom Sheet (Addendum §2-3)
+    if (uiState.showQuickOutfitCheckSheet) {
+        var qThermal by remember(uiState.dailyThermalPreference) { mutableStateOf(uiState.dailyThermalPreference) }
+        var qExposure by remember(uiState.exposure) { mutableStateOf(uiState.exposure) }
+        var qSegment by remember(uiState.segment) { mutableStateOf(uiState.segment) }
+        var qLayering by remember(uiState.layeringPreference) { mutableStateOf(uiState.layeringPreference) }
+        var qSeason by remember(uiState.manualSeasonOverride) { mutableStateOf(uiState.manualSeasonOverride) }
+
+        ModalBottomSheet(onDismissRequest = onDismissQuickOutfitCheck) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 12.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text("Quick Outfit Check", style = MaterialTheme.typography.titleLarge)
+
+                Text("1. How are you feeling today?", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DailyThermalPreference.entries.forEach { pref ->
+                        FilterChip(
+                            selected = qThermal == pref,
+                            onClick = { qThermal = pref },
+                            label = { Text(pref.displayName) }
+                        )
+                    }
+                }
+
+                Text("2. Where will you spend most of your time?", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ExposureLevel.entries.forEach { exp ->
+                        FilterChip(
+                            selected = qExposure == exp,
+                            onClick = { qExposure = exp },
+                            label = { Text(exp.displayName) }
+                        )
+                    }
+                }
+
+                Text("3. How long will you wear this outfit?", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(TimeSegment.MORNING, TimeSegment.ACADEMIC, TimeSegment.EVENING, TimeSegment.ALL_DAY).forEach { seg ->
+                        FilterChip(
+                            selected = qSegment == seg,
+                            onClick = { qSegment = seg },
+                            label = { Text(seg.displayName) }
+                        )
+                    }
+                }
+
+                Text("4. Layering preference today", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LayeringPreference.entries.forEach { lp ->
+                        FilterChip(
+                            selected = qLayering == lp,
+                            onClick = { qLayering = lp },
+                            label = { Text(lp.displayName) }
+                        )
+                    }
+                }
+
+                Text("Season override (optional)", style = MaterialTheme.typography.labelMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = qSeason == null,
+                        onClick = { qSeason = null },
+                        label = { Text("Auto") }
+                    )
+                    SeasonalClassification.entries.forEach { season ->
+                        FilterChip(
+                            selected = qSeason == season,
+                            onClick = { qSeason = season },
+                            label = { Text(season.displayName) }
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    TextButton(onClick = onDismissQuickOutfitCheck) {
+                        Text("Skip")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            onApplyQuickOutfitCheck(
+                                DailyThermalPreference.NORMAL,
+                                ExposureLevel.MIXED,
+                                TimeSegment.ALL_DAY,
+                                LayeringPreference.REMOVABLE,
+                                null,
+                                false
+                            )
+                        }
+                    ) {
+                        Text("Use Defaults")
+                    }
+                    Button(
+                        onClick = {
+                            onApplyQuickOutfitCheck(qThermal, qExposure, qSegment, qLayering, qSeason, false)
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(if (uiState.displayedOutfit != null) "Check Changes" else "Generate Outfit")
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+    }
+
+    // Adjustment Preview Dialog (Addendum §8)
+    val proposal = uiState.pendingAdjustmentProposal
+    if (proposal != null) {
+        AlertDialog(
+            onDismissRequest = onKeepOriginalFromProposal,
+            title = { Text("Suggested Outfit Adjustments") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    proposal.reasons.forEach { reason ->
+                        Text(reason, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    if (proposal.retainedItems.isNotEmpty()) {
+                        Text(
+                            "Retained: ${proposal.retainedItems.joinToString(", ") { it.displayNameSnapshot }}",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    if (proposal.addedItems.isNotEmpty()) {
+                        Text(
+                            "Add: ${proposal.addedItems.joinToString(", ") { "${it.role.displayName} (${it.displayNameSnapshot})" }}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    if (proposal.removedItems.isNotEmpty()) {
+                        Text(
+                            "Remove: ${proposal.removedItems.joinToString(", ") { "${it.role.displayName} (${it.displayNameSnapshot})" }}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                    if (proposal.replacedItems.isNotEmpty()) {
+                        Text(
+                            "Replace: ${proposal.replacedItems.joinToString(", ") { "${it.first.displayNameSnapshot} → ${it.second.displayNameSnapshot}" }}",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = onApplyProposedAdjustment,
+                    enabled = proposal.suggestedOutfit != null
+                ) {
+                    Text("Apply Changes")
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(onClick = onKeepOriginalFromProposal) {
+                        Text("Keep Original")
+                    }
+                    TextButton(onClick = onRegenerateFromProposal) {
+                        Text("Regenerate")
+                    }
+                }
+            }
+        )
     }
 
     // Template & Profile Sheet

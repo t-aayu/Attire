@@ -1,8 +1,10 @@
 package com.attire.wardrobe.domain.compatibility
 
 import com.attire.wardrobe.core.model.DressCodeSlot
+import com.attire.wardrobe.core.model.DressCodeTemplate
 import com.attire.wardrobe.core.model.Garment
 import com.attire.wardrobe.core.model.GarmentSet
+import com.attire.wardrobe.core.model.LayeringPreference
 import com.attire.wardrobe.core.model.Outfit
 import com.attire.wardrobe.core.model.OutfitItem
 import com.attire.wardrobe.core.model.OutfitSlotRole
@@ -28,19 +30,60 @@ class DeterministicRecommendationEngine(
     )
 
     override fun recommend(request: RecommendationRequest): RecommendationResult {
+        val weatherEval = WeatherLayerEvaluator.evaluate(
+            context = request.context,
+            prefs = request.weatherLayerPreferences
+        )
+        val candidateTemplates = WeatherLayerEvaluator.rankTemplatesForContext(
+            requestedTemplate = request.template,
+            approvedTemplates = request.approvedTemplates,
+            context = request.context,
+            weatherEval = weatherEval
+        ).ifEmpty { listOf(request.template) }
+
+        var lastFailedResult: RecommendationResult? = null
+        for (templateCandidate in candidateTemplates) {
+            val result = recommendForTemplate(
+                request = request.copy(template = templateCandidate),
+                weatherEval = weatherEval
+            )
+            if (result.primaryOutfit != null) {
+                return result
+            }
+            if (lastFailedResult == null) {
+                lastFailedResult = result
+            }
+        }
+        return lastFailedResult ?: RecommendationResult(
+            primaryOutfit = null,
+            alternatives = emptyList(),
+            diagnostics = listOf(RejectionDiagnostic("R02", "No enabled approved outfit template is available.")),
+            weatherUsed = weatherEval.weatherUsed,
+            lowStyleConfidence = false,
+            resolvedSeason = weatherEval.resolvedSeason,
+            recommendedLayers = weatherEval.recommendedLayers,
+            requiredLayers = weatherEval.requiredLayers
+        )
+    }
+
+    private fun recommendForTemplate(
+        request: RecommendationRequest,
+        weatherEval: WeatherLayerEvaluator.Evaluation
+    ): RecommendationResult {
         val prep = HardConstraintEvaluator.prepareEligiblePools(
             wardrobe = request.wardrobe,
             sets = request.garmentSets,
             template = request.template,
             context = request.context,
-            feedback = request.feedback
+            feedback = request.feedback,
+            requiredWeatherLayers = weatherEval.requiredLayers
         )
 
         val mandatoryDiagnostics = prep.diagnostics.filter {
-            it.ruleId in setOf("R01", "R02", "R03", "R04", "R06", "R07")
+            it.ruleId in setOf("R01", "R02", "R03", "R04", "R06", "R07", "W_LAYER")
         }
         val missingMandatorySlot = request.template.slots.any { slot ->
-            slot.requirement == SlotRequirement.MANDATORY &&
+            (slot.requirement == SlotRequirement.MANDATORY || slot.role in weatherEval.requiredLayers) &&
                 prep.eligibleByRole[slot.role].orEmpty().isEmpty()
         }
 
@@ -49,13 +92,19 @@ class DeterministicRecommendationEngine(
                 primaryOutfit = null,
                 alternatives = emptyList(),
                 diagnostics = prep.diagnostics.distinctBy { "${it.ruleId}:${it.reason}" },
-                weatherUsed = request.context.weather?.isKnown == true,
+                weatherUsed = weatherEval.weatherUsed,
                 lowStyleConfidence = false,
-                timedOut = false
+                timedOut = false,
+                resolvedSeason = weatherEval.resolvedSeason,
+                selectedTemplateId = request.template.id,
+                selectedTemplateName = request.template.name,
+                recommendedLayers = weatherEval.recommendedLayers,
+                requiredLayers = weatherEval.requiredLayers,
+                appearanceReminders = academyRemindersFor(request.template)
             )
         }
 
-        val slotPools = buildOrderedSlotPools(request, prep)
+        val slotPools = buildOrderedSlotPools(request, prep, weatherEval)
         val historySnapshot = HistoryAndPreferenceEvaluator.buildSnapshot(
             wardrobe = request.wardrobe,
             wearHistory = request.wearHistory,
@@ -97,7 +146,8 @@ class DeterministicRecommendationEngine(
                     template = request.template,
                     context = request.context,
                     setById = prep.setById,
-                    blockedPairs = prep.blockedPairs
+                    blockedPairs = prep.blockedPairs,
+                    requiredWeatherLayers = weatherEval.requiredLayers
                 )
                 if (hardFailures.isNotEmpty()) return
 
@@ -114,7 +164,8 @@ class DeterministicRecommendationEngine(
                     context = request.context,
                     weights = request.weights,
                     historySnapshot = historySnapshot,
-                    ruleCustomization = request.ruleCustomization
+                    ruleCustomization = request.ruleCustomization,
+                    dressCodeKind = request.template.dressCodeKind
                 )
                 val adjustedScore = (eval.totalScore - reuseResult.softPenalty).coerceIn(0.0, 100.0)
                 val items = currentAssignments.entries.map { (role, garment) ->
@@ -142,7 +193,7 @@ class DeterministicRecommendationEngine(
                     outfit = outfit,
                     totalScore = adjustedScore,
                     componentScores = eval.componentScores,
-                    explanations = eval.explanations,
+                    explanations = (weatherEval.explanations + eval.explanations).distinct(),
                     warnings = eval.warnings + reuseResult.warnings,
                     triggeredRuleIds = eval.triggeredRuleIds
                 )
@@ -200,9 +251,15 @@ class DeterministicRecommendationEngine(
                 primaryOutfit = null,
                 alternatives = emptyList(),
                 diagnostics = noOutfitDiagnostics,
-                weatherUsed = request.context.weather?.isKnown == true,
+                weatherUsed = weatherEval.weatherUsed,
                 lowStyleConfidence = false,
-                timedOut = timedOut
+                timedOut = timedOut,
+                resolvedSeason = weatherEval.resolvedSeason,
+                selectedTemplateId = request.template.id,
+                selectedTemplateName = request.template.name,
+                recommendedLayers = weatherEval.recommendedLayers,
+                requiredLayers = weatherEval.requiredLayers,
+                appearanceReminders = academyRemindersFor(request.template)
             )
         }
 
@@ -243,13 +300,32 @@ class DeterministicRecommendationEngine(
             diagnostics = resultDiagnostics,
             weatherUsed = primary.componentScores.weather != null,
             lowStyleConfidence = lowStyleConfidence,
-            timedOut = timedOut
+            timedOut = timedOut,
+            resolvedSeason = weatherEval.resolvedSeason,
+            selectedTemplateId = request.template.id,
+            selectedTemplateName = request.template.name,
+            recommendedLayers = weatherEval.recommendedLayers,
+            requiredLayers = weatherEval.requiredLayers,
+            appearanceReminders = academyRemindersFor(request.template)
         )
     }
 
+    private fun academyRemindersFor(template: DressCodeTemplate): List<String> =
+        if (template.dressCodeKind.isAcademyProfile) {
+            listOf(
+                "Academy ID card displayed",
+                "Ironed clothes",
+                "Polished formal shoes",
+                "Appropriate dark socks"
+            )
+        } else {
+            emptyList()
+        }
+
     private fun buildOrderedSlotPools(
         request: RecommendationRequest,
-        prep: HardConstraintEvaluator.EligibilityResult
+        prep: HardConstraintEvaluator.EligibilityResult,
+        weatherEval: WeatherLayerEvaluator.Evaluation
     ): List<SlotPool> {
         val lockedIds = request.context.lockedGarmentIds
         val activeSlots = request.template.slots.filter { it.requirement != SlotRequirement.PROHIBITED }
@@ -271,10 +347,10 @@ class DeterministicRecommendationEngine(
                 eligible
             }
 
-            val candidates: List<Garment?> = if (slot.requirement == SlotRequirement.OPTIONAL && lockedForSlot.isEmpty()) {
-                val weather = request.context.weather
-                val preferLayerFirst = weather?.isKnown == true && (weather.effectiveTempC ?: 20.0) < 15.0 &&
-                    slot.role in setOf(OutfitSlotRole.SWEATER, OutfitSlotRole.OVERCOAT, OutfitSlotRole.WAISTCOAT)
+            val isWeatherRequired = slot.role in weatherEval.requiredLayers
+            val candidates: List<Garment?> = if (slot.requirement == SlotRequirement.OPTIONAL && lockedForSlot.isEmpty() && !isWeatherRequired) {
+                val preferLayerFirst = request.context.layeringPreference != LayeringPreference.MINIMAL &&
+                    slot.role in weatherEval.recommendedLayers
                 if (preferLayerFirst) {
                     bounded + null
                 } else {

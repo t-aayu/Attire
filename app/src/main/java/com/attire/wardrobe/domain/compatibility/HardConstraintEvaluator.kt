@@ -1,9 +1,13 @@
 package com.attire.wardrobe.domain.compatibility
 
+import com.attire.wardrobe.core.model.ColorLightness
+import com.attire.wardrobe.core.model.DressCodeKind
 import com.attire.wardrobe.core.model.DressCodeSlot
 import com.attire.wardrobe.core.model.DressCodeTemplate
 import com.attire.wardrobe.core.model.FeedbackType
 import com.attire.wardrobe.core.model.Garment
+import com.attire.wardrobe.core.model.GarmentColor
+import com.attire.wardrobe.core.model.GarmentPattern
 import com.attire.wardrobe.core.model.GarmentSet
 import com.attire.wardrobe.core.model.OutfitContext
 import com.attire.wardrobe.core.model.OutfitFeedback
@@ -28,7 +32,8 @@ object HardConstraintEvaluator {
         sets: List<GarmentSet>,
         template: DressCodeTemplate,
         context: OutfitContext,
-        feedback: List<OutfitFeedback>
+        feedback: List<OutfitFeedback>,
+        requiredWeatherLayers: Set<OutfitSlotRole> = emptySet()
     ): EligibilityResult {
         val diagnostics = mutableListOf<RejectionDiagnostic>()
         val setById = sets.associateBy { it.id }
@@ -70,10 +75,20 @@ object HardConstraintEvaluator {
         val pools = LinkedHashMap<OutfitSlotRole, List<Garment>>()
         for (slot in activeSlots) {
             val candidates = globallyEligible.filter { g ->
-                isEligibleForSlot(g, slot, template, setById)
+                isEligibleForSlot(g, slot, template, setById) &&
+                    isEligibleForDressProfile(g, slot, template, context)
             }
-            if (slot.requirement == SlotRequirement.MANDATORY && candidates.isEmpty()) {
-                val reason = buildMissingSlotDiagnostic(slot, wardrobe, template, context, setById)
+            val isRequiredSlot = slot.requirement == SlotRequirement.MANDATORY ||
+                slot.role in requiredWeatherLayers
+            if (isRequiredSlot && candidates.isEmpty()) {
+                val reason = if (slot.role in requiredWeatherLayers && slot.requirement != SlotRequirement.MANDATORY) {
+                    RejectionDiagnostic(
+                        "W_LAYER",
+                        "Required weather layer (${slot.role.displayName}) is unavailable or missing in wardrobe."
+                    )
+                } else {
+                    buildMissingSlotDiagnostic(slot, wardrobe, template, context, setById)
+                }
                 diagnostics += reason
             }
             pools[slot.role] = candidates
@@ -115,12 +130,47 @@ object HardConstraintEvaluator {
         return true
     }
 
+    private fun isEligibleForDressProfile(
+        garment: Garment,
+        slot: DressCodeSlot,
+        template: DressCodeTemplate,
+        context: OutfitContext
+    ): Boolean {
+        when (template.dressCodeKind) {
+            DressCodeKind.ACADEMY_FORMAL -> {
+                if (slot.role == OutfitSlotRole.SHIRT) {
+                    val c = garment.primaryColor.color
+                    if (c.isKnownPaletteColor && c.lightness != ColorLightness.LIGHT) {
+                        return false
+                    }
+                    if (!c.isKnownPaletteColor && !context.confirmUncertainAcademyAttributes) {
+                        return false
+                    }
+                }
+                if (slot.role == OutfitSlotRole.SOCKS && garment.primaryColor.color == GarmentColor.WHITE) {
+                    return false
+                }
+            }
+            DressCodeKind.ACADEMY_CEREMONIAL -> {
+                if (slot.role == OutfitSlotRole.SUIT_JACKET || slot.role == OutfitSlotRole.SUIT_TROUSERS) {
+                    val c = garment.primaryColor.color
+                    if (c != GarmentColor.BLACK && c != GarmentColor.WHITE) {
+                        return false
+                    }
+                }
+            }
+            else -> Unit
+        }
+        return true
+    }
+
     fun validateAssignment(
         assignments: Map<OutfitSlotRole, Garment>,
         template: DressCodeTemplate,
         context: OutfitContext,
         setById: Map<String, GarmentSet>,
-        blockedPairs: Set<Pair<String, String>>
+        blockedPairs: Set<Pair<String, String>>,
+        requiredWeatherLayers: Set<OutfitSlotRole> = emptySet()
     ): List<RejectionDiagnostic> {
         val failures = mutableListOf<RejectionDiagnostic>()
 
@@ -154,10 +204,10 @@ object HardConstraintEvaluator {
             }
         }
 
-        // R01 & R03 & prohibited categories
+        // R01 & R03 & prohibited categories & dirty condition
         for (g in assignments.values) {
-            if (g.archivedAtEpochMs != null || !g.availability.isWearableCandidate) {
-                failures += RejectionDiagnostic("R01", "${g.displayName} is not available (${g.availability.displayName}).")
+            if (g.archivedAtEpochMs != null || !g.availability.isWearableCandidate || !g.condition.isRecommendationEligible) {
+                failures += RejectionDiagnostic("R01", "${g.displayName} is dirty or not available (${g.availability.displayName}).")
             }
             if (g.id in context.excludedGarmentIds) {
                 failures += RejectionDiagnostic("R03", "${g.displayName} is excluded.")
@@ -208,6 +258,64 @@ object HardConstraintEvaluator {
             }
         }
 
+        // Required weather layers (Redesign §10)
+        for (layerRole in requiredWeatherLayers) {
+            val hasSlot = template.slots.any { it.role == layerRole && it.requirement != SlotRequirement.PROHIBITED }
+            if (hasSlot && assignments[layerRole] == null) {
+                failures += RejectionDiagnostic("W_LAYER", "${layerRole.displayName} is required by your weather preferences.")
+            }
+        }
+
+        // Formal Upper-Layer Requirement (Redesign §7):
+        // A formal outfit must not have a shirt (or sweater alone) as its outermost upper-body garment.
+        val needsFormalUpper = template.requiresFormalOuterLayer ||
+            template.dressCodeKind == DressCodeKind.ACADEMY_FORMAL ||
+            template.dressCodeKind == DressCodeKind.ACADEMY_CEREMONIAL
+        if (needsFormalUpper) {
+            val hasUnderlyingFormalJacket = assignments[OutfitSlotRole.BLAZER] != null ||
+                assignments[OutfitSlotRole.SUIT_JACKET] != null ||
+                assignments[OutfitSlotRole.NEHRU_JACKET] != null ||
+                assignments[OutfitSlotRole.TRADITIONAL_JACKET] != null ||
+                assignments[OutfitSlotRole.WAISTCOAT] != null
+            val hasOvercoat = assignments[OutfitSlotRole.OVERCOAT] != null
+            val validOuter = if (context.overcoatRemovedIndoors || template.dressCodeKind == DressCodeKind.ACADEMY_FORMAL) {
+                hasUnderlyingFormalJacket
+            } else {
+                hasUnderlyingFormalJacket || hasOvercoat
+            }
+            if (!validOuter) {
+                failures += RejectionDiagnostic(
+                    "R_FORMAL_LAYER",
+                    "Formal outfits require a blazer, suit jacket, Nehru jacket, or approved formal outer layer."
+                )
+            }
+        }
+
+        // Academy-specific hard checks (Redesign §11 & §13)
+        if (template.dressCodeKind == DressCodeKind.ACADEMY_FORMAL) {
+            val visibleGarments = assignments.filterKeys {
+                it != OutfitSlotRole.THERMAL_TOP && it != OutfitSlotRole.THERMAL_BOTTOM
+            }.values
+            val hasChecked = visibleGarments.any { it.pattern == GarmentPattern.CHECKED }
+            val hasStriped = visibleGarments.any { it.pattern == GarmentPattern.STRIPED }
+            if (hasChecked && hasStriped) {
+                failures += RejectionDiagnostic("ACADEMY_PATTERN", "Academy Formal prohibits pairing checks with stripes.")
+            }
+
+            val belt = assignments[OutfitSlotRole.BELT]
+            val shoes = assignments[OutfitSlotRole.SHOES]
+            if (belt != null && shoes != null) {
+                val bColor = belt.primaryColor.color
+                val sColor = shoes.primaryColor.color
+                val isBrown = { c: GarmentColor -> c == GarmentColor.LIGHT_BROWN || c == GarmentColor.DARK_BROWN }
+                if ((bColor == GarmentColor.BLACK && isBrown(sColor)) ||
+                    (isBrown(bColor) && sColor == GarmentColor.BLACK)
+                ) {
+                    failures += RejectionDiagnostic("ACADEMY_BELT_SHOE", "Coordinate black belt with black shoes and brown belt with brown shoes.")
+                }
+            }
+        }
+
         return failures
     }
 
@@ -224,10 +332,20 @@ object HardConstraintEvaluator {
                 "R02",
                 "No ${slot.role.displayName.lowercase()} in wardrobe for ${template.name}."
             )
-            matchingCategory.none { it.availability.isWearableCandidate } -> RejectionDiagnostic(
-                "R01",
-                "All ${slot.role.displayName.lowercase()} items are currently in laundry or unavailable."
-            )
+            matchingCategory.none { it.availability.isWearableCandidate && it.condition.isRecommendationEligible } -> {
+                val dirtyCount = matchingCategory.count { !it.condition.isRecommendationEligible }
+                if (dirtyCount > 0) {
+                    RejectionDiagnostic(
+                        "R01",
+                        "All ${slot.role.displayName.lowercase()} items are marked dirty, in laundry, or unavailable."
+                    )
+                } else {
+                    RejectionDiagnostic(
+                        "R01",
+                        "All ${slot.role.displayName.lowercase()} items are currently in laundry or unavailable."
+                    )
+                }
+            }
             matchingCategory.all { it.id in context.excludedGarmentIds } -> RejectionDiagnostic(
                 "R03",
                 "All eligible ${slot.role.displayName.lowercase()} items are excluded."

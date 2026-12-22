@@ -21,13 +21,21 @@ class DressTemplateRepository(
         dao.observeAllTemplates().map { list -> list.map { it.toDomain() } }
 
     suspend fun ensureBuiltInTemplatesSeeded() {
-        if (dao.getTemplateCount() > 0) return
         val now = System.currentTimeMillis()
         database.withTransaction {
+            val allBuiltIn = BuiltInTemplates.all()
             if (dao.getTemplateCount() == 0) {
-                BuiltInTemplates.all().forEach { template ->
+                allBuiltIn.forEach { template ->
                     dao.upsertTemplate(template.toEntity(now))
                     dao.upsertSlots(template.slots.map { it.toEntity(template.id) })
+                }
+            } else {
+                // Seed any newly added built-in templates (e.g., Academy & starting templates) without overwriting existing ones
+                allBuiltIn.forEach { template ->
+                    if (dao.getTemplateById(template.id) == null) {
+                        dao.upsertTemplate(template.toEntity(now))
+                        dao.upsertSlots(template.slots.map { it.toEntity(template.id) })
+                    }
                 }
             }
         }

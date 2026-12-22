@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.attire.wardrobe.core.model.ColdTolerance
+import com.attire.wardrobe.core.model.DailyThermalPreference
 import com.attire.wardrobe.core.model.DressCodeTemplate
 import com.attire.wardrobe.core.model.ExposureLevel
 import com.attire.wardrobe.core.model.FavouriteOutfit
@@ -14,7 +15,9 @@ import com.attire.wardrobe.core.model.Garment
 import com.attire.wardrobe.core.model.GarmentAvailability
 import com.attire.wardrobe.core.model.GarmentSet
 import com.attire.wardrobe.core.model.HourlyWeather
+import com.attire.wardrobe.core.model.LayeringPreference
 import com.attire.wardrobe.core.model.Outfit
+import com.attire.wardrobe.core.model.OutfitAdjustmentProposal
 import com.attire.wardrobe.core.model.OutfitContext
 import com.attire.wardrobe.core.model.OutfitFeedback
 import com.attire.wardrobe.core.model.OutfitItem
@@ -23,6 +26,7 @@ import com.attire.wardrobe.core.model.OutfitSlotRole
 import com.attire.wardrobe.core.model.OutfitSource
 import com.attire.wardrobe.core.model.RotationConfig
 import com.attire.wardrobe.core.model.ScoringWeights
+import com.attire.wardrobe.core.model.SeasonalClassification
 import com.attire.wardrobe.core.model.StyleProfile
 import com.attire.wardrobe.core.model.TimeSegment
 import com.attire.wardrobe.core.model.WearItemSnapshot
@@ -31,6 +35,7 @@ import com.attire.wardrobe.core.model.WearRecordSource
 import com.attire.wardrobe.core.model.WeatherCacheFreshness
 import com.attire.wardrobe.core.model.WeatherContext
 import com.attire.wardrobe.core.model.WeatherForecast
+import com.attire.wardrobe.core.model.WeatherLayerPreferences
 import com.attire.wardrobe.core.model.WeatherLocation
 import com.attire.wardrobe.core.model.WeatherSource
 import com.attire.wardrobe.core.preferences.AppearancePreferencesRepository
@@ -61,6 +66,7 @@ import com.attire.wardrobe.domain.compatibility.RejectionDiagnostic
 import com.attire.wardrobe.domain.compatibility.RuleCustomizationState
 import com.attire.wardrobe.domain.compatibility.StyleAndWeatherEvaluator
 import com.attire.wardrobe.domain.outfit.BuiltInTemplates
+import com.attire.wardrobe.domain.outfit.OutfitAdjustmentEngine
 import com.attire.wardrobe.domain.outfit.OutfitInteractionEngine
 import com.attire.wardrobe.domain.outfit.SwapOption
 import com.attire.wardrobe.domain.weather.HourlyWeatherAggregator
@@ -126,7 +132,20 @@ data class TodayUiState(
     val upcomingPlansForDate: List<OutfitPlan> = emptyList(),
     val lastConfirmedWearRecordId: String? = null,
     val showPostWearForRecord: WearRecord? = null,
-    val statusMessage: String? = null
+    val statusMessage: String? = null,
+    // Simplified Template-Based Redesign & Quick Outfit Check
+    val dailyThermalPreference: DailyThermalPreference = DailyThermalPreference.NORMAL,
+    val layeringPreference: LayeringPreference = LayeringPreference.REMOVABLE,
+    val manualSeasonOverride: SeasonalClassification? = null,
+    val resolvedSeason: SeasonalClassification? = null,
+    val recommendedLayers: Set<OutfitSlotRole> = emptySet(),
+    val requiredLayers: Set<OutfitSlotRole> = emptySet(),
+    val appearanceReminders: List<String> = emptyList(),
+    val askDailyOutfitQuestions: Boolean = false,
+    val showQuickOutfitCheckSheet: Boolean = false,
+    val pendingAdjustmentProposal: OutfitAdjustmentProposal? = null,
+    val weatherLayerPreferences: WeatherLayerPreferences = WeatherLayerPreferences(),
+    val confirmUncertainAcademyAttributes: Boolean = false
 )
 
 class TodayViewModel(
@@ -204,7 +223,10 @@ class TodayViewModel(
                     postWearPromptEnabled = prefs.postWearPromptEnabled,
                     wardrobeById = garmentMap,
                     sets = sets,
-                    activeGarmentCount = garments.size
+                    activeGarmentCount = garments.size,
+                    askDailyOutfitQuestions = prefs.askDailyOutfitQuestions,
+                    layeringPreference = if (prev.isLoading) prefs.defaultLayeringPreference else prev.layeringPreference,
+                    weatherLayerPreferences = prefs.toWeatherLayerPreferences()
                 )
 
                 syncWeatherForCurrentScope(forceRefresh = false)
@@ -405,7 +427,10 @@ class TodayViewModel(
             isSavedSelection = false,
             savedInvalidationReasons = emptyList(),
             diagnostics = emptyList(),
-            weatherChangedSinceSelection = false
+            weatherChangedSinceSelection = false,
+            dailyThermalPreference = DailyThermalPreference.NORMAL,
+            manualSeasonOverride = null,
+            pendingAdjustmentProposal = null
         )
         syncWeatherForCurrentScope(forceRefresh = false)
         viewModelScope.launch { restoreOrRevalidateSavedSelection() }
@@ -558,7 +583,9 @@ class TodayViewModel(
                 rotationConfig = snapshotState.rotationConfig,
                 reusabilityConfig = prefs.toReusabilityConfig(),
                 preferenceLearningEnabled = snapshotState.preferenceLearningEnabled,
-                ruleCustomization = ruleCustomization
+                ruleCustomization = ruleCustomization,
+                weatherLayerPreferences = snapshotState.weatherLayerPreferences,
+                approvedTemplates = snapshotState.templates.filter { it.isEnabled && !it.isArchived }
             )
 
             val result: RecommendationResult = withContext(Dispatchers.Default) {
@@ -569,14 +596,23 @@ class TodayViewModel(
                 result.primaryOutfit != null &&
                 result.primaryOutfit.outfit.fingerprint() in sessionExcludedFingerprints
 
+            val matchedTemplate = result.selectedTemplateId?.let { id ->
+                _uiState.value.templates.firstOrNull { it.id == id }
+            } ?: _uiState.value.activeTemplate
+
             _uiState.value = _uiState.value.copy(
                 isGenerating = false,
+                activeTemplate = matchedTemplate,
                 displayedOutfit = result.primaryOutfit,
                 alternatives = result.alternatives,
                 isSavedSelection = false,
                 diagnostics = result.diagnostics,
                 lowStyleConfidence = result.lowStyleConfidence,
                 timedOut = result.timedOut,
+                resolvedSeason = result.resolvedSeason,
+                recommendedLayers = result.recommendedLayers,
+                requiredLayers = result.requiredLayers,
+                appearanceReminders = result.appearanceReminders,
                 statusMessage = if (noNewAlternative) {
                     "No other distinct valid outfit exists under current constraints."
                 } else {
@@ -890,8 +926,122 @@ class TodayViewModel(
         weather = state.weather,
         lockedGarmentIds = state.lockedGarmentIds,
         excludedGarmentIds = state.excludedGarmentIds,
-        sessionExcludedOutfitFingerprints = sessionExcludedFingerprints.toSet()
+        sessionExcludedOutfitFingerprints = sessionExcludedFingerprints.toSet(),
+        manualSeasonOverride = state.manualSeasonOverride,
+        dailyThermalPreference = state.dailyThermalPreference,
+        layeringPreference = state.layeringPreference,
+        confirmUncertainAcademyAttributes = state.confirmUncertainAcademyAttributes
     )
+
+    fun openQuickOutfitCheck() {
+        _uiState.value = _uiState.value.copy(showQuickOutfitCheckSheet = true)
+    }
+
+    fun dismissQuickOutfitCheck() {
+        _uiState.value = _uiState.value.copy(showQuickOutfitCheckSheet = false)
+    }
+
+    fun onGenerateActionTapped() {
+        val state = _uiState.value
+        if (state.askDailyOutfitQuestions && state.displayedOutfit == null) {
+            openQuickOutfitCheck()
+        } else {
+            generateOutfit(isRegenerate = false)
+        }
+    }
+
+    fun applyQuickOutfitCheck(
+        dailyThermalPreference: DailyThermalPreference,
+        exposure: ExposureLevel,
+        segment: TimeSegment,
+        layeringPreference: LayeringPreference,
+        manualSeasonOverride: SeasonalClassification?,
+        forceRegenerate: Boolean = false
+    ) {
+        val prev = _uiState.value
+        val updatedState = prev.copy(
+            dailyThermalPreference = dailyThermalPreference,
+            exposure = exposure,
+            segment = segment,
+            layeringPreference = layeringPreference,
+            manualSeasonOverride = manualSeasonOverride,
+            showQuickOutfitCheckSheet = false
+        )
+        _uiState.value = updatedState
+        persistLastContext()
+        if (segment != prev.segment) {
+            syncWeatherForCurrentScope(forceRefresh = false)
+        }
+
+        val currentDisplayed = prev.displayedOutfit?.outfit
+        if (currentDisplayed != null && !forceRegenerate) {
+            viewModelScope.launch {
+                val proposal = withContext(Dispatchers.Default) {
+                    OutfitAdjustmentEngine.proposeAdjustments(
+                        currentOutfit = currentDisplayed,
+                        template = updatedState.activeTemplate,
+                        updatedContext = buildContext(updatedState),
+                        wardrobe = updatedState.wardrobeById.values.map { it.garment },
+                        garmentSets = updatedState.sets,
+                        weatherLayerPreferences = updatedState.weatherLayerPreferences,
+                        recommendationEngine = recommendationEngine
+                    )
+                }
+                _uiState.value = _uiState.value.copy(pendingAdjustmentProposal = proposal)
+            }
+        } else {
+            generateOutfit(isRegenerate = false)
+        }
+    }
+
+    fun applyProposedAdjustment() {
+        val state = _uiState.value
+        val proposal = state.pendingAdjustmentProposal ?: return
+        val suggested = proposal.suggestedOutfit ?: run {
+            _uiState.value = state.copy(pendingAdjustmentProposal = null)
+            return
+        }
+        val prevRanked = state.displayedOutfit
+        val updatedRanked = if (prevRanked != null) {
+            prevRanked.copy(
+                outfit = suggested,
+                explanations = (proposal.reasons + prevRanked.explanations).distinct().take(4)
+            )
+        } else {
+            RankedOutfit(
+                outfit = suggested,
+                totalScore = suggested.scoreSnapshot ?: 75.0,
+                componentScores = com.attire.wardrobe.domain.compatibility.ComponentScores(
+                    70.0, 70.0, 75.0, 70.0, 60.0, 70.0
+                ),
+                explanations = proposal.reasons,
+                warnings = emptyList(),
+                triggeredRuleIds = emptyList()
+            )
+        }
+        _uiState.value = state.copy(
+            displayedOutfit = updatedRanked,
+            pendingAdjustmentProposal = null,
+            isSavedSelection = false,
+            statusMessage = "Updated outfit for today's preferences."
+        )
+    }
+
+    fun keepOriginalOutfitFromProposal() {
+        _uiState.value = _uiState.value.copy(pendingAdjustmentProposal = null)
+    }
+
+    fun regenerateFromProposal() {
+        _uiState.value = _uiState.value.copy(pendingAdjustmentProposal = null)
+        generateOutfit(isRegenerate = true)
+    }
+
+    fun toggleConfirmUncertainAcademyAttributes() {
+        _uiState.value = _uiState.value.copy(
+            confirmUncertainAcademyAttributes = !_uiState.value.confirmUncertainAcademyAttributes
+        )
+        generateOutfit(isRegenerate = false)
+    }
 
     private fun persistLastContext() {
         val state = _uiState.value

@@ -201,7 +201,8 @@ class AttireDatabaseTest {
                 AttireDatabase.MIGRATION_5_6,
                 AttireDatabase.MIGRATION_6_7,
                 AttireDatabase.MIGRATION_7_8,
-                AttireDatabase.MIGRATION_8_9
+                AttireDatabase.MIGRATION_8_9,
+                AttireDatabase.MIGRATION_9_10
             )
             .allowMainThreadQueries()
             .build()

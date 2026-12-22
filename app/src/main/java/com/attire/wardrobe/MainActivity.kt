@@ -355,6 +355,13 @@ fun AttireShell(
                     onSaveFavouriteOutfit = todayViewModel::saveDisplayedAsFavouriteOutfit,
                     onRecordFeedback = todayViewModel::recordOutfitFeedback,
                     onBlockPairing = todayViewModel::blockGarmentPair,
+                    onOpenQuickOutfitCheck = todayViewModel::openQuickOutfitCheck,
+                    onDismissQuickOutfitCheck = todayViewModel::dismissQuickOutfitCheck,
+                    onApplyQuickOutfitCheck = todayViewModel::applyQuickOutfitCheck,
+                    onGenerateActionTapped = todayViewModel::onGenerateActionTapped,
+                    onApplyProposedAdjustment = todayViewModel::applyProposedAdjustment,
+                    onKeepOriginalFromProposal = todayViewModel::keepOriginalOutfitFromProposal,
+                    onRegenerateFromProposal = todayViewModel::regenerateFromProposal,
                     onOpenHistory = {
                         navController.navigate(PrimaryDestination.HISTORY.route) {
                             popUpTo(navController.graph.findStartDestination().id) {
@@ -477,6 +484,9 @@ fun AttireShell(
                     onOpenAppHealth = { navController.navigate(AttireRoutes.APP_HEALTH) },
                     onOpenAbout = { navController.navigate(AttireRoutes.ABOUT) },
                     onUpdateReusabilityConfig = settingsViewModel::updateReusabilityConfig,
+                    onSetAskDailyOutfitQuestions = settingsViewModel::setAskDailyOutfitQuestions,
+                    onSetDefaultLayeringPreference = settingsViewModel::setDefaultLayeringPreference,
+                    onUpdateWeatherLayerPreferences = settingsViewModel::updateWeatherLayerPreferences,
                     onConvertLegacyWaistcoats = {
                         startupScope.launch { container.wardrobeRepository.convertWaistcoatsToNehruJackets() }
                     }

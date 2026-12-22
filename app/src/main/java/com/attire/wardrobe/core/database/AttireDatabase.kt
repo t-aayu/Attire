@@ -39,7 +39,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ImportSourceRecordEntity::class,
         GarmentMaintenanceEventEntity::class
     ],
-    version = 9,
+    version = 10,
     exportSchema = true
 )
 abstract class AttireDatabase : RoomDatabase() {
@@ -624,6 +624,22 @@ abstract class AttireDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_9_10: Migration = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE dress_templates ADD COLUMN dressCodeKindCode TEXT NOT NULL DEFAULT 'GENERAL'")
+                db.execSQL("ALTER TABLE dress_templates ADD COLUMN associatedDressCodesCsv TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE dress_templates ADD COLUMN suitableSeasonsCsv TEXT NOT NULL DEFAULT 'SUMMER,LIGHT_SUMMER,LIGHT_WINTER,WINTER'")
+                db.execSQL("ALTER TABLE dress_templates ADD COLUMN requiresFormalOuterLayer INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE dress_templates ADD COLUMN isEnabled INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE dress_templates ADD COLUMN isBandhgalaCeremonial INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE dress_templates ADD COLUMN approvedWeatherLayersCsv TEXT NOT NULL DEFAULT ''")
+
+                db.execSQL("ALTER TABLE selected_outfits ADD COLUMN dailyThermalPrefCode TEXT NOT NULL DEFAULT 'NORMAL'")
+                db.execSQL("ALTER TABLE selected_outfits ADD COLUMN layeringPrefCode TEXT NOT NULL DEFAULT 'REMOVABLE'")
+                db.execSQL("ALTER TABLE selected_outfits ADD COLUMN manualSeasonCode TEXT")
+            }
+        }
+
         fun build(context: Context): AttireDatabase =
             Room.databaseBuilder(
                 context.applicationContext,
@@ -638,7 +654,8 @@ abstract class AttireDatabase : RoomDatabase() {
                     MIGRATION_5_6,
                     MIGRATION_6_7,
                     MIGRATION_7_8,
-                    MIGRATION_8_9
+                    MIGRATION_8_9,
+                    MIGRATION_9_10
                 )
                 .build()
     }

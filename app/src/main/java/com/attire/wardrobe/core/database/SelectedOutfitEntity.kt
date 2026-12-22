@@ -31,6 +31,9 @@ data class SelectedOutfitEntity(
     val isCompliantWithTemplate: Boolean,
     val lockedGarmentIdsCsv: String,
     val excludedGarmentIdsCsv: String,
+    val dailyThermalPrefCode: String = "NORMAL",
+    val layeringPrefCode: String = "REMOVABLE",
+    val manualSeasonCode: String? = null,
     val updatedAtEpochMs: Long
 )
 
