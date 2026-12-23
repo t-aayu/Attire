@@ -18,6 +18,7 @@ import com.attire.wardrobe.data.repository.GarmentWithPhotos
 import com.attire.wardrobe.data.repository.LaundryRepository
 import com.attire.wardrobe.data.repository.WardrobeRepository
 import com.attire.wardrobe.data.repository.WearHistoryRepository
+import com.attire.wardrobe.domain.wardrobe.BrandHelper
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -46,6 +47,7 @@ data class WardrobeFilterState(
     val warmth: GarmentWarmth? = null,
     val availability: GarmentAvailability? = null,
     val formality: FormalityLevel? = null,
+    val brand: String? = null,
     val favouritesOnly: Boolean = false,
     val setId: String? = null,
     val showArchived: Boolean = false,
@@ -60,6 +62,7 @@ data class WardrobeFilterState(
             warmth,
             availability,
             formality,
+            brand,
             setId
         ).size + (if (favouritesOnly) 1 else 0) + (if (showArchived) 1 else 0)
 }
@@ -68,6 +71,7 @@ data class WardrobeUiState(
     val items: List<GarmentWithPhotos> = emptyList(),
     val totalActiveCount: Int = 0,
     val sets: List<GarmentSet> = emptyList(),
+    val availableBrands: List<String> = emptyList(),
     val filter: WardrobeFilterState = WardrobeFilterState(),
     val viewMode: WardrobeViewMode = WardrobeViewMode.GRID,
     val selectedIds: Set<String> = emptySet()
@@ -110,11 +114,13 @@ class WardrobeViewModel(
         val setNamesById = sets.associate { it.id to it.label }
         val baseList = if (filter.showArchived) archived else active
         val filtered = applyFilterAndSort(baseList, filter, setNamesById, wearRecords)
+        val distinctBrands = BrandHelper.allDistinctBrands(baseList.map { it.garment })
 
         WardrobeUiState(
             items = filtered,
             totalActiveCount = active.size,
             sets = sets,
+            availableBrands = distinctBrands,
             filter = filter,
             viewMode = prefs.wardrobeViewMode,
             selectedIds = selected
@@ -232,6 +238,7 @@ class WardrobeViewModel(
                 (filter.warmth == null || g.warmth == filter.warmth) &&
                 (filter.availability == null || g.availability == filter.availability) &&
                 (filter.formality == null || filter.formality in g.formalityTags) &&
+                (filter.brand == null || (g.brand != null && BrandHelper.normalizeKey(g.brand) == BrandHelper.normalizeKey(filter.brand))) &&
                 (!filter.favouritesOnly || g.isFavourite) &&
                 (filter.setId == null || g.setId == filter.setId)
         }

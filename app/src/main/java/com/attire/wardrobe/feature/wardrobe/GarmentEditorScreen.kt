@@ -470,7 +470,39 @@ fun GarmentEditorScreen(
                 )
             }
 
-            // 5. Name
+            // 5. Brand (easily accessible in Add/Edit workflow) & Name
+            SectionHeader(title = "Brand (optional)")
+            OutlinedTextField(
+                value = uiState.brand,
+                onValueChange = viewModel::updateBrand,
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Brand (e.g. Louis Philippe, Raymond)") },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                trailingIcon = if (uiState.brand.isNotEmpty()) {
+                    {
+                        IconButton(onClick = { viewModel.updateBrand("") }) {
+                            Icon(Icons.Outlined.Close, contentDescription = "Clear brand")
+                        }
+                    }
+                } else {
+                    null
+                }
+            )
+            if (uiState.brandSuggestions.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    uiState.brandSuggestions.forEach { suggested ->
+                        AssistChip(
+                            onClick = { viewModel.selectSuggestedBrand(suggested) },
+                            label = { Text(suggested) }
+                        )
+                    }
+                }
+            }
+
             SectionHeader(title = "Name")
             OutlinedTextField(
                 value = uiState.displayName,
@@ -478,7 +510,12 @@ fun GarmentEditorScreen(
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Garment name") },
                 singleLine = true,
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(12.dp),
+                trailingIcon = {
+                    TextButton(onClick = viewModel::regenerateName) {
+                        Text("Regenerate")
+                    }
+                }
             )
 
             // 6. Pattern
@@ -600,14 +637,6 @@ fun GarmentEditorScreen(
                                 )
                             }
                     }
-
-                    OutlinedTextField(
-                        value = uiState.brand,
-                        onValueChange = viewModel::updateBrand,
-                        modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Brand (optional)") },
-                        singleLine = true
-                    )
 
                     OutlinedTextField(
                         value = uiState.fabricOrTexture,

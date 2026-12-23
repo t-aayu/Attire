@@ -480,6 +480,7 @@ fun WardrobeScreen(
         FilterAndSortBottomSheet(
             filter = uiState.filter,
             sets = uiState.sets,
+            availableBrands = uiState.availableBrands,
             onUpdateFilter = onUpdateFilter,
             onClearFilters = onClearFilters,
             onDismiss = { showFilterSheet = false }
@@ -882,6 +883,7 @@ private fun GarmentListCard(
 private fun FilterAndSortBottomSheet(
     filter: WardrobeFilterState,
     sets: List<com.attire.wardrobe.core.model.GarmentSet>,
+    availableBrands: List<String>,
     onUpdateFilter: ((WardrobeFilterState) -> WardrobeFilterState) -> Unit,
     onClearFilters: () -> Unit,
     onDismiss: () -> Unit
@@ -1023,6 +1025,26 @@ private fun FilterAndSortBottomSheet(
                         },
                         label = { Text(formality.displayName) }
                     )
+                }
+            }
+
+            if (availableBrands.isNotEmpty()) {
+                Text("Brand", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    availableBrands.forEach { brandName ->
+                        FilterChip(
+                            selected = filter.brand.equals(brandName, ignoreCase = true),
+                            onClick = {
+                                onUpdateFilter {
+                                    it.copy(brand = if (it.brand.equals(brandName, ignoreCase = true)) null else brandName)
+                                }
+                            },
+                            label = { Text(brandName) }
+                        )
+                    }
                 }
             }
 
