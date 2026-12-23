@@ -41,7 +41,7 @@ jobs:
             RELEASE_NOTES="Automated Phase ${PHASE} build (\`${APK_NAME}\`)."
           else
             REF_NAME="${{ github.ref_name }}"
-            if [[ "$REF_NAME" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]] && [[ ! "$REF_NAME" =~ ^v0\.0\. ]]; then
+            if [[ "$REF_NAME" != v0.0.* && "$REF_NAME" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
               VERSION="${BASH_REMATCH[1]}"
               APK_NAME="attire-v${VERSION}.apk"
               TAG_NAME="v${VERSION}"
