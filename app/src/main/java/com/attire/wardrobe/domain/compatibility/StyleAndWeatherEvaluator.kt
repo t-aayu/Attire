@@ -49,11 +49,14 @@ object StyleAndWeatherEvaluator {
         val isMatchingSet = isLinkedMatchingSet(assignments)
         val profile = context.styleProfile
 
+        val completeSuit = assignments[OutfitSlotRole.COMPLETE_SUIT]
         val shirt = assignments[OutfitSlotRole.SHIRT] ?: assignments[OutfitSlotRole.TRADITIONAL_TOP]
-        val trousers = assignments[OutfitSlotRole.SUIT_TROUSERS]
+        val trousers = completeSuit
+            ?: assignments[OutfitSlotRole.SUIT_TROUSERS]
             ?: assignments[OutfitSlotRole.TROUSERS]
             ?: assignments[OutfitSlotRole.TRADITIONAL_BOTTOM]
-        val jacket = assignments[OutfitSlotRole.SUIT_JACKET]
+        val jacket = completeSuit
+            ?: assignments[OutfitSlotRole.SUIT_JACKET]
             ?: assignments[OutfitSlotRole.BLAZER]
             ?: assignments[OutfitSlotRole.TRADITIONAL_JACKET]
             ?: assignments[OutfitSlotRole.NEHRU_JACKET]
@@ -470,6 +473,7 @@ object StyleAndWeatherEvaluator {
             OutfitSlotRole.NEHRU_JACKET,
             OutfitSlotRole.WAISTCOAT,
             OutfitSlotRole.BLAZER,
+            OutfitSlotRole.COMPLETE_SUIT,
             OutfitSlotRole.SUIT_JACKET,
             OutfitSlotRole.OVERCOAT,
             OutfitSlotRole.TRADITIONAL_TOP,
@@ -557,6 +561,7 @@ object StyleAndWeatherEvaluator {
     }
 
     private fun isLinkedMatchingSet(assignments: Map<OutfitSlotRole, Garment>): Boolean {
+        if (assignments.containsKey(OutfitSlotRole.COMPLETE_SUIT)) return true
         val jacket = assignments[OutfitSlotRole.SUIT_JACKET] ?: assignments[OutfitSlotRole.BLAZER]
         val trousers = assignments[OutfitSlotRole.SUIT_TROUSERS] ?: assignments[OutfitSlotRole.TROUSERS]
         return jacket != null && trousers != null && jacket.setId != null && jacket.setId == trousers.setId

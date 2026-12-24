@@ -282,9 +282,11 @@ data class WardrobeInsightsReport(
 enum class CoverageStatus(val code: String, val displayName: String) {
     SUFFICIENT("SUFFICIENT", "Sufficient"),
     TEMPORARILY_UNAVAILABLE("TEMPORARILY_UNAVAILABLE", "Temporarily unavailable"),
-    MISSING_FROM_WARDROBE("MISSING_FROM_WARDROBE", "Absent from wardrobe"),
-    INCOMPLETE_METADATA("INCOMPLETE_METADATA", "Incomplete metadata"),
-    LIMITED_OPTIONS("LIMITED_OPTIONS", "Limited options")
+    MISSING_FROM_WARDROBE("MISSING_FROM_WARDROBE", "Missing from wardrobe"),
+    INCOMPLETE_MATCHING_SET("INCOMPLETE_MATCHING_SET", "Incomplete matching set"),
+    INCOMPLETE_METADATA("INCOMPLETE_METADATA", "Incomplete garment information"),
+    NO_COMPATIBLE_COMBINATION("NO_COMPATIBLE_COMBINATION", "No structurally compatible combination"),
+    LIMITED_OPTIONS("LIMITED_OPTIONS", "Limited styling options")
 }
 
 data class CoverageGapItem(
@@ -292,12 +294,36 @@ data class CoverageGapItem(
     val detail: String,
     val status: CoverageStatus,
     val templateId: String? = null,
-    val category: GarmentCategory? = null
+    val category: GarmentCategory? = null,
+    val canonicalKey: String = "",
+    val affectedTemplateIds: List<String> = emptyList(),
+    val affectedTemplateNames: List<String> = emptyList()
+)
+
+data class TemplateCoverageSummary(
+    val templateId: String,
+    val templateName: String,
+    val seasons: Set<SeasonalClassification>,
+    val isStructurallyComplete: Boolean,
+    val isCurrentlyWearable: Boolean,
+    val missingRoles: List<OutfitSlotRole> = emptyList(),
+    val unavailableRoles: List<OutfitSlotRole> = emptyList()
+)
+
+data class GarmentCompatibilitySummary(
+    val garmentId: String,
+    val fulfilledRoles: Set<OutfitSlotRole>,
+    val compatibleTemplates: List<DressCodeTemplate>,
+    val isCurrentlyEligible: Boolean,
+    val statusSummary: String,
+    val restrictionReason: String? = null,
+    val supportingDescription: String? = null
 )
 
 data class WardrobeCoverageReport(
     val items: List<CoverageGapItem>,
-    val limitedPairingGarments: List<Pair<Garment, String>>
+    val limitedPairingGarments: List<Pair<Garment, String>>,
+    val templateSummaries: List<TemplateCoverageSummary> = emptyList()
 )
 
 // ---------------------------------------------------------------------------

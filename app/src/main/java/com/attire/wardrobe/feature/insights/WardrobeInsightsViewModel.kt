@@ -10,6 +10,7 @@ import com.attire.wardrobe.core.model.GarmentSet
 import com.attire.wardrobe.core.model.InsightsPeriod
 import com.attire.wardrobe.core.model.OutfitFeedback
 import com.attire.wardrobe.core.model.RotationConfig
+import com.attire.wardrobe.core.model.SeasonalClassification
 import com.attire.wardrobe.core.model.WardrobeCoverageReport
 import com.attire.wardrobe.core.model.WardrobeInsightsReport
 import com.attire.wardrobe.core.model.WearRecord
@@ -34,6 +35,7 @@ import kotlinx.coroutines.flow.stateIn
 
 data class WardrobeInsightsUiState(
     val period: InsightsPeriod = InsightsPeriod.LAST_30_DAYS,
+    val seasonFilter: SeasonalClassification? = null,
     val report: WardrobeInsightsReport? = null,
     val coverage: WardrobeCoverageReport? = null
 )
@@ -50,9 +52,11 @@ class WardrobeInsightsViewModel(
 ) : ViewModel() {
 
     private val selectedPeriod = MutableStateFlow(InsightsPeriod.LAST_30_DAYS)
+    private val selectedSeason = MutableStateFlow<SeasonalClassification?>(null)
 
     val uiState: StateFlow<WardrobeInsightsUiState> = combine(
         selectedPeriod,
+        selectedSeason,
         wardrobeRepository.observeActiveGarmentsWithPhotos(),
         garmentSetRepository.observeAllSets(),
         dressTemplateRepository.observeActiveTemplates(),
@@ -63,21 +67,22 @@ class WardrobeInsightsViewModel(
         preferencesRepository.preferencesFlow
     ) { arr ->
         val period = arr[0] as InsightsPeriod
+        val seasonFilter = arr[1] as SeasonalClassification?
         @Suppress("UNCHECKED_CAST")
-        val garments = (arr[1] as List<GarmentWithPhotos>).map { it.garment }
+        val garments = (arr[2] as List<GarmentWithPhotos>).map { it.garment }
         @Suppress("UNCHECKED_CAST")
-        val sets = arr[2] as List<GarmentSet>
+        val sets = arr[3] as List<GarmentSet>
         @Suppress("UNCHECKED_CAST")
-        val templates = arr[3] as List<DressCodeTemplate>
+        val templates = arr[4] as List<DressCodeTemplate>
         @Suppress("UNCHECKED_CAST")
-        val wearRecords = arr[4] as List<WearRecord>
+        val wearRecords = arr[5] as List<WearRecord>
         @Suppress("UNCHECKED_CAST")
-        val events = arr[5] as List<AvailabilityEvent>
+        val events = arr[6] as List<AvailabilityEvent>
         @Suppress("UNCHECKED_CAST")
-        val feedback = arr[6] as List<OutfitFeedback>
+        val feedback = arr[7] as List<OutfitFeedback>
         @Suppress("UNCHECKED_CAST")
-        val favourites = arr[7] as List<FavouriteOutfit>
-        val prefs = arr[8] as com.attire.wardrobe.core.preferences.AppearancePreferences
+        val favourites = arr[8] as List<FavouriteOutfit>
+        val prefs = arr[9] as com.attire.wardrobe.core.preferences.AppearancePreferences
 
         val report = WardrobeInsightsEngine.computeReport(
             wardrobe = garments,
@@ -91,11 +96,13 @@ class WardrobeInsightsViewModel(
         val coverage = WardrobeCoverageEngine.analyze(
             wardrobe = garments,
             garmentSets = sets,
-            templates = templates
+            templates = templates,
+            seasonFilter = seasonFilter
         )
 
         WardrobeInsightsUiState(
             period = period,
+            seasonFilter = seasonFilter,
             report = report,
             coverage = coverage
         )
@@ -107,6 +114,10 @@ class WardrobeInsightsViewModel(
 
     fun selectPeriod(period: InsightsPeriod) {
         selectedPeriod.value = period
+    }
+
+    fun selectSeasonFilter(season: SeasonalClassification?) {
+        selectedSeason.value = season
     }
 
     class Factory(

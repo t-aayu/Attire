@@ -99,7 +99,9 @@ fun GarmentDetailsScreen(
     reusabilityConfig: com.attire.wardrobe.core.model.ReusabilityConfig = com.attire.wardrobe.core.model.ReusabilityConfig(),
     onMarkIroned: () -> Unit = {},
     onMarkClean: () -> Unit = {},
-    onMarkReusable: () -> Unit = {}
+    onMarkReusable: () -> Unit = {},
+    compatibilitySummary: com.attire.wardrobe.core.model.GarmentCompatibilitySummary? = null,
+    onBuildOutfitWithGarment: (String) -> Unit = {}
 ) {
     var zoomPhoto by remember { mutableStateOf<GarmentPhoto?>(null) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
@@ -388,6 +390,47 @@ fun GarmentDetailsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                    }
+                }
+            }
+
+            // Compatible Combinations & Recommendation Diagnostics (§8, §15)
+            if (compatibilitySummary != null) {
+                HorizontalDivider()
+                Text(
+                    "Compatible Combinations",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                compatibilitySummary.supportingDescription?.let { desc ->
+                    Text(
+                        text = desc,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Text(
+                    text = "Status: ${compatibilitySummary.statusSummary}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (compatibilitySummary.isCurrentlyEligible) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.error
+                    }
+                )
+                if (compatibilitySummary.compatibleTemplates.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        compatibilitySummary.compatibleTemplates.forEach { tpl ->
+                            Text("• ${tpl.name}", style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+                if (compatibilitySummary.isCurrentlyEligible) {
+                    OutlinedButton(
+                        onClick = { onBuildOutfitWithGarment(g.id) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Build outfit with this item")
                     }
                 }
             }

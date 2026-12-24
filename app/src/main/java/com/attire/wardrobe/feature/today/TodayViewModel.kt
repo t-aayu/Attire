@@ -145,7 +145,10 @@ data class TodayUiState(
     val showQuickOutfitCheckSheet: Boolean = false,
     val pendingAdjustmentProposal: OutfitAdjustmentProposal? = null,
     val weatherLayerPreferences: WeatherLayerPreferences = WeatherLayerPreferences(),
-    val confirmUncertainAcademyAttributes: Boolean = false
+    val confirmUncertainAcademyAttributes: Boolean = false,
+    val automaticTemplateExploration: Boolean = false,
+    val hasOnlyLowConfidenceOutfits: Boolean = false,
+    val allowLowConfidenceFallback: Boolean = false
 )
 
 class TodayViewModel(
@@ -174,6 +177,7 @@ class TodayViewModel(
     private var generationJob: Job? = null
     private var weatherJob: Job? = null
     private val sessionExcludedFingerprints = mutableSetOf<String>()
+    private val sessionAvoidRepeatGarmentIds = mutableSetOf<String>()
 
     private data class OverrideKey(val dateIso: String, val segment: TimeSegment, val locationId: String?)
     private val manualOverrides = mutableMapOf<OverrideKey, WeatherContext>()
@@ -419,6 +423,7 @@ class TodayViewModel(
     fun selectDate(tomorrow: Boolean) {
         val dateIso = if (tomorrow) LocalDate.now().plusDays(1).toString() else LocalDate.now().toString()
         sessionExcludedFingerprints.clear()
+        sessionAvoidRepeatGarmentIds.clear()
         _uiState.value = _uiState.value.copy(
             selectedDateIso = dateIso,
             isTomorrow = tomorrow,
@@ -540,18 +545,43 @@ class TodayViewModel(
         generateOutfit()
     }
 
-    fun generateOutfit(isRegenerate: Boolean = false) {
+    fun showLessPreferredCombinations() {
+        generateOutfit(isRegenerate = false, allowLowConfidenceFallback = true)
+    }
+
+    fun generateOutfit(
+        isRegenerate: Boolean = false,
+        allowLowConfidenceFallback: Boolean = false
+    ) {
         val state = _uiState.value
         if (state.activeGarmentCount == 0) return
 
         if (isRegenerate) {
-            state.displayedOutfit?.outfit?.fingerprint()?.let { sessionExcludedFingerprints += it }
+            state.displayedOutfit?.outfit?.let { prev ->
+                sessionExcludedFingerprints += prev.fingerprint()
+                val coreRotateRoles = setOf(
+                    OutfitSlotRole.SHIRT,
+                    OutfitSlotRole.TROUSERS,
+                    OutfitSlotRole.SUIT_TROUSERS,
+                    OutfitSlotRole.BLAZER,
+                    OutfitSlotRole.SUIT_JACKET,
+                    OutfitSlotRole.NEHRU_JACKET,
+                    OutfitSlotRole.TIE
+                )
+                prev.items
+                    .filter { it.role in coreRotateRoles && it.garmentId !in state.lockedGarmentIds }
+                    .forEach { sessionAvoidRepeatGarmentIds += it.garmentId }
+            }
+        } else if (!allowLowConfidenceFallback) {
+            sessionAvoidRepeatGarmentIds.clear()
         }
 
         generationJob?.cancel()
         generationJob = viewModelScope.launch {
             _uiState.value = _uiState.value.copy(
                 isGenerating = true,
+                allowLowConfidenceFallback = allowLowConfidenceFallback,
+                hasOnlyLowConfidenceOutfits = false,
                 savedInvalidationReasons = emptyList(),
                 weatherChangedSinceSelection = false,
                 statusMessage = null
@@ -585,7 +615,11 @@ class TodayViewModel(
                 preferenceLearningEnabled = snapshotState.preferenceLearningEnabled,
                 ruleCustomization = ruleCustomization,
                 weatherLayerPreferences = snapshotState.weatherLayerPreferences,
-                approvedTemplates = snapshotState.templates.filter { it.isEnabled && !it.isArchived }
+                approvedTemplates = snapshotState.templates.filter { it.isEnabled && !it.isArchived },
+                automaticTemplateExploration = snapshotState.automaticTemplateExploration,
+                recommendationStyle = prefs.recommendationStyle,
+                allowLowConfidenceFallback = snapshotState.allowLowConfidenceFallback,
+                diversitySeed = "${snapshotState.selectedDateIso}_${snapshotState.segment.name}_${if (isRegenerate) sessionExcludedFingerprints.size else 0}".hashCode()
             )
 
             val result: RecommendationResult = withContext(Dispatchers.Default) {
@@ -608,15 +642,20 @@ class TodayViewModel(
                 isSavedSelection = false,
                 diagnostics = result.diagnostics,
                 lowStyleConfidence = result.lowStyleConfidence,
+                hasOnlyLowConfidenceOutfits = result.hasOnlyLowConfidenceOutfits,
                 timedOut = result.timedOut,
                 resolvedSeason = result.resolvedSeason,
                 recommendedLayers = result.recommendedLayers,
                 requiredLayers = result.requiredLayers,
                 appearanceReminders = result.appearanceReminders,
-                statusMessage = if (noNewAlternative) {
-                    "No other distinct valid outfit exists under current constraints."
-                } else {
-                    null
+                statusMessage = when {
+                    result.exhaustedAllAlternatives && isRegenerate ->
+                        "All valid alternatives have been shown. Cycling from best matches."
+                    result.timedOut && noNewAlternative ->
+                        "No new alternative was found within the current search budget."
+                    noNewAlternative ->
+                        "No other distinct valid outfit exists under current constraints."
+                    else -> null
                 }
             )
         }
@@ -927,6 +966,7 @@ class TodayViewModel(
         lockedGarmentIds = state.lockedGarmentIds,
         excludedGarmentIds = state.excludedGarmentIds,
         sessionExcludedOutfitFingerprints = sessionExcludedFingerprints.toSet(),
+        sessionAvoidRepeatGarmentIds = sessionAvoidRepeatGarmentIds.toSet(),
         manualSeasonOverride = state.manualSeasonOverride,
         dailyThermalPreference = state.dailyThermalPreference,
         layeringPreference = state.layeringPreference,
@@ -1039,6 +1079,23 @@ class TodayViewModel(
     fun toggleConfirmUncertainAcademyAttributes() {
         _uiState.value = _uiState.value.copy(
             confirmUncertainAcademyAttributes = !_uiState.value.confirmUncertainAcademyAttributes
+        )
+        generateOutfit(isRegenerate = false)
+    }
+
+    fun toggleAutomaticTemplateExploration() {
+        _uiState.value = _uiState.value.copy(
+            automaticTemplateExploration = !_uiState.value.automaticTemplateExploration
+        )
+        generateOutfit(isRegenerate = false)
+    }
+
+    fun buildOutfitWithGarment(garmentId: String) {
+        sessionExcludedFingerprints.clear()
+        sessionAvoidRepeatGarmentIds.clear()
+        _uiState.value = _uiState.value.copy(
+            lockedGarmentIds = setOf(garmentId),
+            automaticTemplateExploration = true
         )
         generateOutfit(isRegenerate = false)
     }

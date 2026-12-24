@@ -26,3 +26,10 @@ Derived from `Attire_Fashion_Intelligence_and_Compatibility_Rulebook.docx` (v1.0
 - Early pruning on duplicate physical garments, blocked pairings, and linked matching-set constraints.
 - Evaluation cap: `maxEvaluatedCandidates = 4,000` and `timeBudgetMs = 1,000 ms` (with cooperative coroutine cancellation in `TodayViewModel`).
 - Returns 1 primary outfit + up to 4 diverse alternatives (filtered by core-role overlap `< 0.85`).
+
+## Quality-Controlled Diversity & Transparent Rulebook Addendum
+
+- **Quality Bands (`OutfitQualityBand` & `QualityThresholds`):** Valid outfits are classified into `PREFERRED` (`totalScore >= 75.0`, colour & pattern `>= 55.0`), `ACCEPTABLE` (`totalScore >= 60.0`, colour & pattern `>= 50.0`), and `LOW_CONFIDENCE`. Component-level guards prevent high total scores from masking poor colour or pattern compatibility.
+- **Recommendation Style (`RecommendationStyle`):** `CONSISTENT`, `BALANCED` (default), and `VARIED` control the score window and deterministic seeded selection (`diversitySeed`) among qualified outfits, while hard constraints (`R01–R07`) remain strictly enforced.
+- **Limited-Wardrobe Fallback:** `ACCEPTABLE` outfits are explored before failing; if only `LOW_CONFIDENCE` outfits exist and `allowLowConfidenceFallback` is false, the engine sets `hasOnlyLowConfidenceOutfits = true` and surfaces plain-language diagnostics so the owner can explicitly request `"Show less preferred combinations"`.
+- **Enriched Rulebook (`RulebookCatalog` v1.1):** All 44 rules (`R01–R40`, `R_FORMAL_LAYER`, `W_LAYER`, `ACADEMY_PATTERN`, `ACADEMY_BELT_SHOE`) include human-readable titles, plain-language explanations, reasons, examples, and `Required` / `Recommended` / `Personal preference` labels, surfaced in `AttireRulebookScreen` and diagnostic links.

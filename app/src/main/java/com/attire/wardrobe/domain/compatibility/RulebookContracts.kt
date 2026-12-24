@@ -32,11 +32,78 @@ sealed interface RuleEffect {
     data object Heuristic : RuleEffect
 }
 
+enum class RuleType(val code: String, val displayName: String) {
+    REQUIRED("REQUIRED", "Required"),
+    RECOMMENDED("RECOMMENDED", "Recommended"),
+    PERSONAL_PREFERENCE("PERSONAL_PREFERENCE", "Personal preference")
+}
+
+enum class RulebookSection(val code: String, val displayName: String) {
+    GARMENT_ELIGIBILITY("GARMENT_ELIGIBILITY", "Garment eligibility"),
+    OUTFIT_CONSTRUCTION("OUTFIT_CONSTRUCTION", "Outfit construction"),
+    COLOUR_AND_PATTERN("COLOUR_AND_PATTERN", "Colour and pattern"),
+    WEATHER_AND_COMFORT("WEATHER_AND_COMFORT", "Weather and comfort"),
+    ROTATION_AND_PREFERENCES("ROTATION_AND_PREFERENCES", "Rotation and preferences"),
+    DRESS_CODES("DRESS_CODES", "Specific dress-code requirements")
+}
+
+enum class RecommendationStyle(val code: String, val displayName: String, val description: String) {
+    CONSISTENT("CONSISTENT", "Consistent", "Stronger preference for highest-rated outfits with less variation."),
+    BALANCED("BALANCED", "Balanced", "Balances style quality, wardrobe rotation, and daily variety."),
+    VARIED("VARIED", "Varied", "Explores more underused garments and approved combinations.");
+
+    companion object {
+        fun fromCode(code: String?): RecommendationStyle =
+            entries.firstOrNull { it.code == code } ?: BALANCED
+    }
+}
+
+enum class OutfitQualityBand(val code: String, val displayLabel: String) {
+    PREFERRED("PREFERRED", "Recommended"),
+    ACCEPTABLE("ACCEPTABLE", "Good alternative"),
+    LOW_CONFIDENCE("LOW_CONFIDENCE", "Less preferred")
+}
+
+/**
+ * Centralised, documented quality-band thresholds (§2 Step 3).
+ * High total score cannot conceal a poor colour or pattern component.
+ */
+object QualityThresholds {
+    const val PREFERRED_MIN_TOTAL = 75.0
+    const val PREFERRED_MIN_COMPONENT = 55.0
+    const val ACCEPTABLE_MIN_TOTAL = 60.0
+    const val ACCEPTABLE_MIN_COMPONENT = 50.0
+
+    fun classify(totalScore: Double, components: ComponentScores): OutfitQualityBand = when {
+        totalScore >= PREFERRED_MIN_TOTAL &&
+            components.colour >= PREFERRED_MIN_COMPONENT &&
+            components.patternAndStyle >= PREFERRED_MIN_COMPONENT -> OutfitQualityBand.PREFERRED
+        totalScore >= ACCEPTABLE_MIN_TOTAL &&
+            components.colour >= ACCEPTABLE_MIN_COMPONENT &&
+            components.patternAndStyle >= ACCEPTABLE_MIN_COMPONENT -> OutfitQualityBand.ACCEPTABLE
+        else -> OutfitQualityBand.LOW_CONFIDENCE
+    }
+}
+
 data class FashionRuleDefinition(
     val id: String,
     val category: RuleCategory,
     val effect: RuleEffect,
-    val summary: String
+    val summary: String,
+    val title: String = id,
+    val explanation: String = summary,
+    val reason: String = "",
+    val example: String = "",
+    val isConfigurable: Boolean = false,
+    val ruleType: RuleType = if (effect == RuleEffect.HardReject) RuleType.REQUIRED else RuleType.RECOMMENDED,
+    val applicableContext: String = "All applicable templates",
+    val section: RulebookSection = when (category) {
+        RuleCategory.HARD_CONSTRAINT -> RulebookSection.OUTFIT_CONSTRUCTION
+        RuleCategory.COLOUR, RuleCategory.PATTERN_AND_STYLE -> RulebookSection.COLOUR_AND_PATTERN
+        RuleCategory.WEATHER -> RulebookSection.WEATHER_AND_COMFORT
+        RuleCategory.ROTATION, RuleCategory.PREFERENCE_AND_NOVELTY, RuleCategory.DIVERSITY_AND_FALLBACK ->
+            RulebookSection.ROTATION_AND_PREFERENCES
+    }
 )
 
 data class RulePackMetadata(
@@ -68,7 +135,8 @@ data class RankedOutfit(
     val componentScores: ComponentScores,
     val explanations: List<String>,
     val warnings: List<String>,
-    val triggeredRuleIds: List<String>
+    val triggeredRuleIds: List<String>,
+    val qualityBand: OutfitQualityBand = QualityThresholds.classify(totalScore, componentScores)
 )
 
 data class RejectionDiagnostic(
@@ -93,7 +161,11 @@ data class RecommendationRequest(
     val maxAlternatives: Int = 5,
     val timeBudgetMs: Long = 1000L,
     val weatherLayerPreferences: WeatherLayerPreferences = WeatherLayerPreferences(),
-    val approvedTemplates: List<DressCodeTemplate> = emptyList()
+    val approvedTemplates: List<DressCodeTemplate> = emptyList(),
+    val automaticTemplateExploration: Boolean = false,
+    val recommendationStyle: RecommendationStyle = RecommendationStyle.BALANCED,
+    val allowLowConfidenceFallback: Boolean = false,
+    val diversitySeed: Int = 0
 )
 
 data class RecommendationResult(
@@ -102,7 +174,9 @@ data class RecommendationResult(
     val diagnostics: List<RejectionDiagnostic>,
     val weatherUsed: Boolean,
     val lowStyleConfidence: Boolean,
+    val hasOnlyLowConfidenceOutfits: Boolean = false,
     val timedOut: Boolean = false,
+    val exhaustedAllAlternatives: Boolean = false,
     val resolvedSeason: SeasonalClassification? = null,
     val selectedTemplateId: String? = null,
     val selectedTemplateName: String? = null,

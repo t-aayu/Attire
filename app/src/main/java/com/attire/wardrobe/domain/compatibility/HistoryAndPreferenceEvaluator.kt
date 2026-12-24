@@ -29,6 +29,7 @@ object HistoryAndPreferenceEvaluator {
         OutfitSlotRole.SHIRT,
         OutfitSlotRole.TROUSERS,
         OutfitSlotRole.BLAZER,
+        OutfitSlotRole.COMPLETE_SUIT,
         OutfitSlotRole.SUIT_JACKET,
         OutfitSlotRole.SUIT_TROUSERS,
         OutfitSlotRole.TIE,
@@ -237,7 +238,13 @@ object HistoryAndPreferenceEvaluator {
                 explanations += "${recentGarmentWarningCandidate.displayName} was worn recently but remains the best available option."
             }
 
-            if (applicableScores.isEmpty()) 50.0 else applicableScores.average().coerceIn(0.0, 100.0)
+            if (applicableScores.isEmpty()) {
+                50.0
+            } else {
+                val avg = applicableScores.average()
+                val minRecency = applicableScores.min()
+                (avg * 0.65 + minRecency * 0.35).coerceIn(0.0, 100.0)
+            }
         }
 
         // --- 2. Historical Novelty Score (R36) ---

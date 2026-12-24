@@ -11,6 +11,7 @@ import com.attire.wardrobe.core.model.OutfitSlotRole
 import com.attire.wardrobe.core.model.OutfitSource
 import com.attire.wardrobe.core.model.SetStandalonePolicy
 import com.attire.wardrobe.core.model.SlotRequirement
+import com.attire.wardrobe.domain.wardrobe.GarmentRoleResolver
 import java.util.UUID
 
 /**
@@ -34,6 +35,45 @@ class DeterministicRecommendationEngine(
             context = request.context,
             prefs = request.weatherLayerPreferences
         )
+
+        if (!request.automaticTemplateExploration || request.approvedTemplates.size <= 1) {
+            val candidateTemplates = if (request.automaticTemplateExploration) {
+                WeatherLayerEvaluator.rankTemplatesForContext(
+                    requestedTemplate = request.template,
+                    approvedTemplates = request.approvedTemplates,
+                    context = request.context,
+                    weatherEval = weatherEval
+                ).ifEmpty { listOf(request.template) }
+            } else {
+                listOf(request.template)
+            }
+
+            var lastFailedResult: RecommendationResult? = null
+            for (templateCandidate in candidateTemplates) {
+                val result = recommendForTemplate(
+                    request = request.copy(template = templateCandidate),
+                    weatherEval = weatherEval
+                )
+                if (result.primaryOutfit != null) {
+                    return result
+                }
+                if (lastFailedResult == null) {
+                    lastFailedResult = result
+                }
+            }
+            return lastFailedResult ?: RecommendationResult(
+                primaryOutfit = null,
+                alternatives = emptyList(),
+                diagnostics = listOf(RejectionDiagnostic("R02", "No enabled approved outfit template is available.")),
+                weatherUsed = weatherEval.weatherUsed,
+                lowStyleConfidence = false,
+                resolvedSeason = weatherEval.resolvedSeason,
+                recommendedLayers = weatherEval.recommendedLayers,
+                requiredLayers = weatherEval.requiredLayers
+            )
+        }
+
+        // Automatic combination exploration across enabled approved templates (§10.1)
         val candidateTemplates = WeatherLayerEvaluator.rankTemplatesForContext(
             requestedTemplate = request.template,
             approvedTemplates = request.approvedTemplates,
@@ -41,29 +81,235 @@ class DeterministicRecommendationEngine(
             weatherEval = weatherEval
         ).ifEmpty { listOf(request.template) }
 
-        var lastFailedResult: RecommendationResult? = null
+        val perTemplateBudget = (request.timeBudgetMs / candidateTemplates.size.coerceAtLeast(1)).coerceAtLeast(120L)
+        val allSuccesses = mutableListOf<Pair<DressCodeTemplate, RecommendationResult>>()
+        var firstFailure: RecommendationResult? = null
+        var anyTimedOut = false
+
         for (templateCandidate in candidateTemplates) {
-            val result = recommendForTemplate(
-                request = request.copy(template = templateCandidate),
+            val res = recommendForTemplate(
+                request = request.copy(
+                    template = templateCandidate,
+                    timeBudgetMs = perTemplateBudget
+                ),
                 weatherEval = weatherEval
             )
-            if (result.primaryOutfit != null) {
-                return result
-            }
-            if (lastFailedResult == null) {
-                lastFailedResult = result
+            if (res.timedOut) anyTimedOut = true
+            if (res.primaryOutfit != null) {
+                allSuccesses += templateCandidate to res
+            } else if (firstFailure == null) {
+                firstFailure = res
             }
         }
-        return lastFailedResult ?: RecommendationResult(
-            primaryOutfit = null,
-            alternatives = emptyList(),
-            diagnostics = listOf(RejectionDiagnostic("R02", "No enabled approved outfit template is available.")),
-            weatherUsed = weatherEval.weatherUsed,
-            lowStyleConfidence = false,
-            resolvedSeason = weatherEval.resolvedSeason,
-            recommendedLayers = weatherEval.recommendedLayers,
-            requiredLayers = weatherEval.requiredLayers
+
+        if (allSuccesses.isEmpty()) {
+            return firstFailure ?: RecommendationResult(
+                primaryOutfit = null,
+                alternatives = emptyList(),
+                diagnostics = listOf(RejectionDiagnostic("R02", "No enabled approved outfit template is available.")),
+                weatherUsed = weatherEval.weatherUsed,
+                lowStyleConfidence = false,
+                timedOut = anyTimedOut,
+                resolvedSeason = weatherEval.resolvedSeason,
+                recommendedLayers = weatherEval.recommendedLayers,
+                requiredLayers = weatherEval.requiredLayers
+            )
+        }
+
+        val combinedPool = allSuccesses.flatMap { (_, res) ->
+            listOfNotNull(res.primaryOutfit) + res.alternatives
+        }.distinctBy { it.outfit.fingerprint() }
+
+        return finalizeRankedSelection(
+            allValid = combinedPool,
+            request = request,
+            weatherEval = weatherEval,
+            timedOut = anyTimedOut,
+            candidateTemplates = candidateTemplates
         )
+    }
+
+    private fun finalizeRankedSelection(
+        allValid: List<RankedOutfit>,
+        request: RecommendationRequest,
+        weatherEval: WeatherLayerEvaluator.Evaluation,
+        timedOut: Boolean,
+        candidateTemplates: List<DressCodeTemplate>
+    ): RecommendationResult {
+        val avoidIds = request.context.sessionAvoidRepeatGarmentIds
+        val nonExcluded = allValid.filter {
+            it.outfit.fingerprint() !in request.context.sessionExcludedOutfitFingerprints
+        }
+        val basePool = if (nonExcluded.isNotEmpty()) nonExcluded else allValid
+
+        val goodPool = basePool.filter { it.qualityBand != OutfitQualityBand.LOW_CONFIDENCE }
+        val effectivePool = when {
+            goodPool.isNotEmpty() -> goodPool
+            request.allowLowConfidenceFallback -> basePool
+            else -> emptyList()
+        }
+
+        if (effectivePool.isEmpty()) {
+            val onlyLowConfidence = basePool.isNotEmpty()
+            return RecommendationResult(
+                primaryOutfit = null,
+                alternatives = emptyList(),
+                diagnostics = listOf(
+                    RejectionDiagnostic(
+                        "R40",
+                        if (onlyLowConfidence) {
+                            "Only less-preferred combinations are currently available. You can show less preferred combinations or adjust your wardrobe."
+                        } else {
+                            "No more suitable alternatives found. Try changing the combination or unlocking a garment."
+                        }
+                    )
+                ),
+                weatherUsed = weatherEval.weatherUsed,
+                lowStyleConfidence = onlyLowConfidence,
+                hasOnlyLowConfidenceOutfits = onlyLowConfidence,
+                timedOut = timedOut,
+                exhaustedAllAlternatives = !timedOut && nonExcluded.isEmpty() && allValid.isNotEmpty(),
+                resolvedSeason = weatherEval.resolvedSeason,
+                selectedTemplateId = request.template.id,
+                selectedTemplateName = request.template.name,
+                recommendedLayers = weatherEval.recommendedLayers,
+                requiredLayers = weatherEval.requiredLayers,
+                appearanceReminders = academyRemindersFor(request.template)
+            )
+        }
+
+        val sorted = effectivePool.sortedWith(
+            compareBy<RankedOutfit> { it.qualityBand == OutfitQualityBand.LOW_CONFIDENCE }
+                .thenBy { candidate ->
+                    if (avoidIds.isEmpty()) 0
+                    else candidate.outfit.items.count { it.garmentId in avoidIds }
+                }
+                .thenByDescending { it.totalScore }
+                .thenBy { it.outfit.fingerprint() }
+        )
+
+        val primaryRaw = selectQualityControlledPrimary(sorted, request)
+        val isVariedPick = primaryRaw.totalScore + 0.01 < sorted.first().totalScore &&
+            primaryRaw.outfit.items.none { it.garmentId in avoidIds }
+        val primary = if (isVariedPick) {
+            primaryRaw.copy(
+                explanations = (listOf("Selected for wardrobe variety and rotation among your recommended combinations.") + primaryRaw.explanations)
+                    .distinct()
+                    .take(4)
+            )
+        } else {
+            primaryRaw
+        }
+
+        val chosenTemplate = candidateTemplates.firstOrNull { it.id == primary.outfit.templateId } ?: request.template
+        val alternativePool = sorted.filter {
+            it.outfit.fingerprint() != primary.outfit.fingerprint() &&
+                (request.allowLowConfidenceFallback || it.qualityBand != OutfitQualityBand.LOW_CONFIDENCE)
+        }
+        val alternatives = selectDiverseAlternatives(
+            primary = primary,
+            sortedCandidates = alternativePool,
+            maxAlternatives = (request.maxAlternatives - 1).coerceAtLeast(0)
+        )
+        val exhausted = !timedOut && nonExcluded.isEmpty() && allValid.isNotEmpty()
+        return RecommendationResult(
+            primaryOutfit = primary,
+            alternatives = alternatives,
+            diagnostics = if (timedOut) listOf(RejectionDiagnostic("R40", "Search stopped early due to time budget; showing best found.")) else emptyList(),
+            weatherUsed = primary.componentScores.weather != null,
+            lowStyleConfidence = primary.qualityBand == OutfitQualityBand.LOW_CONFIDENCE,
+            hasOnlyLowConfidenceOutfits = false,
+            timedOut = timedOut,
+            exhaustedAllAlternatives = exhausted,
+            resolvedSeason = weatherEval.resolvedSeason,
+            selectedTemplateId = chosenTemplate.id,
+            selectedTemplateName = chosenTemplate.name,
+            recommendedLayers = weatherEval.recommendedLayers,
+            requiredLayers = weatherEval.requiredLayers,
+            appearanceReminders = academyRemindersFor(chosenTemplate)
+        )
+    }
+
+    private fun selectQualityControlledPrimary(
+        sorted: List<RankedOutfit>,
+        request: RecommendationRequest
+    ): RankedOutfit {
+        if (sorted.size <= 1 || request.recommendationStyle == RecommendationStyle.CONSISTENT) {
+            return sorted.first()
+        }
+        val avoidIds = request.context.sessionAvoidRepeatGarmentIds
+        val minAvoidCount = if (avoidIds.isEmpty()) 0 else sorted.minOf { c ->
+            c.outfit.items.count { it.garmentId in avoidIds }
+        }
+        val eligibleTier = sorted.filter { c ->
+            avoidIds.isEmpty() || c.outfit.items.count { it.garmentId in avoidIds } == minAvoidCount
+        }.ifEmpty { sorted }
+
+        val topBand = eligibleTier.first().qualityBand
+        val coreRoles = setOf(
+            OutfitSlotRole.SHIRT,
+            OutfitSlotRole.TRADITIONAL_TOP,
+            OutfitSlotRole.TROUSERS,
+            OutfitSlotRole.SUIT_TROUSERS,
+            OutfitSlotRole.TRADITIONAL_BOTTOM,
+            OutfitSlotRole.COMPLETE_SUIT,
+            OutfitSlotRole.BLAZER,
+            OutfitSlotRole.SUIT_JACKET,
+            OutfitSlotRole.NEHRU_JACKET,
+            OutfitSlotRole.WAISTCOAT,
+            OutfitSlotRole.TRADITIONAL_JACKET,
+            OutfitSlotRole.TIE
+        )
+        val bandCandidates = eligibleTier
+            .filter { it.qualityBand == topBand }
+            .distinctBy { ranked ->
+                val coreKey = ranked.outfit.items
+                    .filter { it.role in coreRoles }
+                    .sortedBy { it.role.name }
+                    .joinToString("|") { "${it.role.name}:${it.garmentId}" }
+                "${ranked.outfit.templateId}::$coreKey"
+            }
+        val topScore = bandCandidates.first().totalScore
+        val topRotation = bandCandidates.first().componentScores.rotation
+
+        val scoreWindow = when (request.recommendationStyle) {
+            RecommendationStyle.CONSISTENT -> 0.0
+            RecommendationStyle.BALANCED -> 6.0
+            RecommendationStyle.VARIED -> 16.0
+        }
+        val maxWindowSize = when (request.recommendationStyle) {
+            RecommendationStyle.CONSISTENT -> 1
+            RecommendationStyle.BALANCED -> 6
+            RecommendationStyle.VARIED -> 10
+        }
+
+        val window = bandCandidates
+            .filter {
+                it.totalScore >= topScore - scoreWindow &&
+                    (request.recommendationStyle != RecommendationStyle.BALANCED ||
+                        it.componentScores.rotation >= topRotation - 15.0)
+            }
+            .let { list ->
+                if (request.recommendationStyle == RecommendationStyle.VARIED) {
+                    list.sortedWith(
+                        compareByDescending<RankedOutfit> { it.componentScores.rotation }
+                            .thenByDescending { it.totalScore }
+                            .thenBy { it.outfit.fingerprint() }
+                    )
+                } else {
+                    list
+                }
+            }
+            .take(maxWindowSize)
+
+        if (window.size <= 1) return bandCandidates.first()
+
+        // Deterministic seeded selection across dates & exploration sessions
+        val seedBase = request.context.localDateIso.hashCode() * 31 +
+            request.context.sessionExcludedOutfitFingerprints.size * 17 +
+            request.diversitySeed
+        val index = kotlin.math.abs(seedBase) % window.size
+        return window[index]
     }
 
     private fun recommendForTemplate(
@@ -82,8 +328,13 @@ class DeterministicRecommendationEngine(
         val mandatoryDiagnostics = prep.diagnostics.filter {
             it.ruleId in setOf("R01", "R02", "R03", "R04", "R06", "R07", "W_LAYER")
         }
+        val isSuitTemplate = GarmentRoleResolver.isMatchingSuitTemplate(request.template)
+        val hasCompleteSuits = isSuitTemplate && prep.eligibleByRole[OutfitSlotRole.COMPLETE_SUIT].orEmpty().isNotEmpty()
         val missingMandatorySlot = request.template.slots.any { slot ->
+            val coveredByCompleteSuit = hasCompleteSuits &&
+                (slot.role == OutfitSlotRole.SUIT_JACKET || slot.role == OutfitSlotRole.SUIT_TROUSERS)
             (slot.requirement == SlotRequirement.MANDATORY || slot.role in weatherEval.requiredLayers) &&
+                !coveredByCompleteSuit &&
                 prep.eligibleByRole[slot.role].orEmpty().isEmpty()
         }
 
@@ -104,7 +355,6 @@ class DeterministicRecommendationEngine(
             )
         }
 
-        val slotPools = buildOrderedSlotPools(request, prep, weatherEval)
         val historySnapshot = HistoryAndPreferenceEvaluator.buildSnapshot(
             wardrobe = request.wardrobe,
             wearHistory = request.wearHistory,
@@ -113,6 +363,13 @@ class DeterministicRecommendationEngine(
             context = request.context,
             rotationConfig = request.rotationConfig,
             preferenceLearningEnabled = request.preferenceLearningEnabled
+        )
+        val slotPoolBranches: List<List<SlotPool>> = buildSuitAwareBranches(
+            request = request,
+            prep = prep,
+            weatherEval = weatherEval,
+            historySnapshot = historySnapshot,
+            widened = false
         )
         val deadlineNanos = System.nanoTime() + request.timeBudgetMs.coerceAtLeast(50L) * 1_000_000L
 
@@ -130,107 +387,127 @@ class DeterministicRecommendationEngine(
         var evaluatedCount = 0
         var timedOut = false
 
-        val currentAssignments = LinkedHashMap<OutfitSlotRole, Garment>()
-        val usedGarmentIds = HashSet<String>()
+        fun runBacktrackingForBranch(slotPools: List<SlotPool>) {
+            val currentAssignments = LinkedHashMap<OutfitSlotRole, Garment>()
+            val usedGarmentIds = HashSet<String>()
 
-        fun backtrack(slotIndex: Int) {
-            if (timedOut) return
-            if (evaluatedCount >= maxEvaluatedCandidates || System.nanoTime() >= deadlineNanos) {
-                timedOut = true
-                return
-            }
-
-            if (slotIndex == slotPools.size) {
-                val hardFailures = HardConstraintEvaluator.validateAssignment(
-                    assignments = currentAssignments,
-                    template = request.template,
-                    context = request.context,
-                    setById = prep.setById,
-                    blockedPairs = prep.blockedPairs,
-                    requiredWeatherLayers = weatherEval.requiredLayers
-                )
-                if (hardFailures.isNotEmpty()) return
-
-                val reuseResult = ReusabilityEvaluator.evaluateCombinationSoft(
-                    assignments = currentAssignments,
-                    countersByGarmentId = countersByGarmentId,
-                    overcoatRemovedIndoors = request.context.overcoatRemovedIndoors,
-                    config = request.reusabilityConfig
-                )
-
-                evaluatedCount++
-                val eval = StyleAndWeatherEvaluator.evaluate(
-                    assignments = currentAssignments,
-                    context = request.context,
-                    weights = request.weights,
-                    historySnapshot = historySnapshot,
-                    ruleCustomization = request.ruleCustomization,
-                    dressCodeKind = request.template.dressCodeKind
-                )
-                val adjustedScore = (eval.totalScore - reuseResult.softPenalty).coerceIn(0.0, 100.0)
-                val items = currentAssignments.entries.map { (role, garment) ->
-                    OutfitItem(
-                        garmentId = garment.id,
-                        role = role,
-                        displayNameSnapshot = garment.displayName,
-                        primaryColorSnapshot = garment.primaryColor.color
-                    )
-                }
-                val outfit = Outfit(
-                    id = UUID.nameUUIDFromBytes(
-                        items.sortedBy { it.role.code }.joinToString("|") { "${it.role.code}:${it.garmentId}" }.toByteArray()
-                    ).toString(),
-                    templateId = request.template.id,
-                    templateVersion = request.template.version,
-                    source = OutfitSource.ENGINE_RECOMMENDED,
-                    items = items,
-                    scoreSnapshot = adjustedScore,
-                    rulePackVersion = rulePackMetadata.version,
-                    isCompliantWithTemplate = true,
-                    createdAtEpochMs = 0L
-                )
-                validRanked += RankedOutfit(
-                    outfit = outfit,
-                    totalScore = adjustedScore,
-                    componentScores = eval.componentScores,
-                    explanations = (weatherEval.explanations + eval.explanations).distinct(),
-                    warnings = eval.warnings + reuseResult.warnings,
-                    triggeredRuleIds = eval.triggeredRuleIds
-                )
-                return
-            }
-
-            val pool = slotPools[slotIndex]
-            for (candidate in pool.candidates) {
+            fun backtrack(slotIndex: Int) {
                 if (timedOut) return
+                if (evaluatedCount >= maxEvaluatedCandidates || System.nanoTime() >= deadlineNanos) {
+                    timedOut = true
+                    return
+                }
 
-                if (candidate == null) {
+                if (slotIndex == slotPools.size) {
+                    val hardFailures = HardConstraintEvaluator.validateAssignment(
+                        assignments = currentAssignments,
+                        template = request.template,
+                        context = request.context,
+                        setById = prep.setById,
+                        blockedPairs = prep.blockedPairs,
+                        requiredWeatherLayers = weatherEval.requiredLayers
+                    )
+                    if (hardFailures.isNotEmpty()) return
+
+                    val reuseResult = ReusabilityEvaluator.evaluateCombinationSoft(
+                        assignments = currentAssignments,
+                        countersByGarmentId = countersByGarmentId,
+                        overcoatRemovedIndoors = request.context.overcoatRemovedIndoors,
+                        config = request.reusabilityConfig
+                    )
+
+                    evaluatedCount++
+                    val eval = StyleAndWeatherEvaluator.evaluate(
+                        assignments = currentAssignments,
+                        context = request.context,
+                        weights = request.weights,
+                        historySnapshot = historySnapshot,
+                        ruleCustomization = request.ruleCustomization,
+                        dressCodeKind = request.template.dressCodeKind
+                    )
+                    val adjustedScore = (eval.totalScore - reuseResult.softPenalty).coerceIn(0.0, 100.0)
+                    val items = currentAssignments.entries.map { (role, garment) ->
+                        OutfitItem(
+                            garmentId = garment.id,
+                            role = role,
+                            displayNameSnapshot = garment.displayName,
+                            primaryColorSnapshot = garment.primaryColor.color
+                        )
+                    }
+                    val outfit = Outfit(
+                        id = UUID.nameUUIDFromBytes(
+                            items.sortedBy { it.role.code }.joinToString("|") { "${it.role.code}:${it.garmentId}" }.toByteArray()
+                        ).toString(),
+                        templateId = request.template.id,
+                        templateVersion = request.template.version,
+                        source = OutfitSource.ENGINE_RECOMMENDED,
+                        items = items,
+                        scoreSnapshot = adjustedScore,
+                        rulePackVersion = rulePackMetadata.version,
+                        isCompliantWithTemplate = true,
+                        createdAtEpochMs = 0L
+                    )
+                    validRanked += RankedOutfit(
+                        outfit = outfit,
+                        totalScore = adjustedScore,
+                        componentScores = eval.componentScores,
+                        explanations = (weatherEval.explanations + eval.explanations).distinct(),
+                        warnings = eval.warnings + reuseResult.warnings,
+                        triggeredRuleIds = eval.triggeredRuleIds
+                    )
+                    return
+                }
+
+                val pool = slotPools[slotIndex]
+                for (candidate in pool.candidates) {
+                    if (timedOut) return
+
+                    if (candidate == null) {
+                        backtrack(slotIndex + 1)
+                        continue
+                    }
+
+                    // R05: No duplicate physical garment
+                    if (candidate.id in usedGarmentIds) continue
+
+                    // R06: Early pairing block pruning against already-chosen items
+                    if (usedGarmentIds.any { existingId -> (existingId to candidate.id) in prep.blockedPairs }) {
+                        continue
+                    }
+
+                    // R04: Early matching-set pruning for suit jacket & trousers
+                    if (!isCompatibleWithAssignedSet(pool.slot, candidate, currentAssignments, prep.setById, request.template.requiresMatchingSet)) {
+                        continue
+                    }
+
+                    currentAssignments[pool.slot.role] = candidate
+                    usedGarmentIds += candidate.id
                     backtrack(slotIndex + 1)
-                    continue
+                    usedGarmentIds -= candidate.id
+                    currentAssignments.remove(pool.slot.role)
                 }
-
-                // R05: No duplicate physical garment
-                if (candidate.id in usedGarmentIds) continue
-
-                // R06: Early pairing block pruning against already-chosen items
-                if (usedGarmentIds.any { existingId -> (existingId to candidate.id) in prep.blockedPairs }) {
-                    continue
-                }
-
-                // R04: Early matching-set pruning for suit jacket & trousers
-                if (!isCompatibleWithAssignedSet(pool.slot, candidate, currentAssignments, prep.setById, request.template.requiresMatchingSet)) {
-                    continue
-                }
-
-                currentAssignments[pool.slot.role] = candidate
-                usedGarmentIds += candidate.id
-                backtrack(slotIndex + 1)
-                usedGarmentIds -= candidate.id
-                currentAssignments.remove(pool.slot.role)
             }
+
+            backtrack(0)
         }
 
-        backtrack(0)
+        for (branch in slotPoolBranches) {
+            runBacktrackingForBranch(branch)
+        }
+
+        // Progressive widening (§9.2): if initial shortlist yielded no valid outfit and budget remains, widen pools
+        if (validRanked.isEmpty() && !timedOut) {
+            val widenedBranches = buildSuitAwareBranches(
+                request = request,
+                prep = prep,
+                weatherEval = weatherEval,
+                historySnapshot = historySnapshot,
+                widened = true
+            )
+            for (branch in widenedBranches) {
+                runBacktrackingForBranch(branch)
+            }
+        }
 
         if (validRanked.isEmpty()) {
             val noOutfitDiagnostics = if (reusabilityDiagnostics.isNotEmpty()) {
@@ -263,50 +540,12 @@ class DeterministicRecommendationEngine(
             )
         }
 
-        // Apply temporary session exclusions (for Regenerate) only if non-excluded options exist
-        val nonExcluded = validRanked.filter {
-            it.outfit.fingerprint() !in request.context.sessionExcludedOutfitFingerprints
-        }
-        val poolToRank = if (nonExcluded.isNotEmpty()) nonExcluded else validRanked
-
-        // Style-floor prioritisation: candidates with both style components >= 50 precede lower-confidence ones
-        val sorted = poolToRank.sortedWith(
-            compareByDescending<RankedOutfit> {
-                it.componentScores.colour >= 50.0 && it.componentScores.patternAndStyle >= 50.0
-            }
-                .thenByDescending { it.totalScore }
-                .thenBy { it.outfit.fingerprint() }
-        )
-
-        val primary = sorted.first()
-        val alternatives = selectDiverseAlternatives(
-            primary = primary,
-            sortedCandidates = sorted.drop(1),
-            maxAlternatives = (request.maxAlternatives - 1).coerceAtLeast(0)
-        )
-
-        val lowStyleConfidence = primary.componentScores.colour < 50.0 ||
-            primary.componentScores.patternAndStyle < 50.0
-
-        val resultDiagnostics = if (timedOut) {
-            listOf(RejectionDiagnostic("R40", "Search stopped early due to time budget; showing best found."))
-        } else {
-            emptyList()
-        }
-
-        return RecommendationResult(
-            primaryOutfit = primary,
-            alternatives = alternatives,
-            diagnostics = resultDiagnostics,
-            weatherUsed = primary.componentScores.weather != null,
-            lowStyleConfidence = lowStyleConfidence,
+        return finalizeRankedSelection(
+            allValid = validRanked,
+            request = request,
+            weatherEval = weatherEval,
             timedOut = timedOut,
-            resolvedSeason = weatherEval.resolvedSeason,
-            selectedTemplateId = request.template.id,
-            selectedTemplateName = request.template.name,
-            recommendedLayers = weatherEval.recommendedLayers,
-            requiredLayers = weatherEval.requiredLayers,
-            appearanceReminders = academyRemindersFor(request.template)
+            candidateTemplates = listOf(request.template)
         )
     }
 
@@ -322,27 +561,73 @@ class DeterministicRecommendationEngine(
             emptyList()
         }
 
+    private fun buildSuitAwareBranches(
+        request: RecommendationRequest,
+        prep: HardConstraintEvaluator.EligibilityResult,
+        weatherEval: WeatherLayerEvaluator.Evaluation,
+        historySnapshot: HistoryAndPreferenceEvaluator.HistorySnapshot,
+        widened: Boolean
+    ): List<List<SlotPool>> {
+        if (!GarmentRoleResolver.isMatchingSuitTemplate(request.template)) {
+            return listOf(buildOrderedSlotPools(request, prep, weatherEval, historySnapshot, widened, useCompleteSuit = false))
+        }
+        val branches = mutableListOf<List<SlotPool>>()
+        if (prep.eligibleByRole[OutfitSlotRole.COMPLETE_SUIT].orEmpty().isNotEmpty()) {
+            branches += buildOrderedSlotPools(request, prep, weatherEval, historySnapshot, widened, useCompleteSuit = true)
+        }
+        if (prep.eligibleByRole[OutfitSlotRole.SUIT_JACKET].orEmpty().isNotEmpty() &&
+            prep.eligibleByRole[OutfitSlotRole.SUIT_TROUSERS].orEmpty().isNotEmpty()
+        ) {
+            branches += buildOrderedSlotPools(request, prep, weatherEval, historySnapshot, widened, useCompleteSuit = false)
+        }
+        return branches
+    }
+
     private fun buildOrderedSlotPools(
         request: RecommendationRequest,
         prep: HardConstraintEvaluator.EligibilityResult,
-        weatherEval: WeatherLayerEvaluator.Evaluation
+        weatherEval: WeatherLayerEvaluator.Evaluation,
+        historySnapshot: HistoryAndPreferenceEvaluator.HistorySnapshot,
+        widened: Boolean = false,
+        useCompleteSuit: Boolean = false
     ): List<SlotPool> {
         val lockedIds = request.context.lockedGarmentIds
-        val activeSlots = request.template.slots.filter { it.requirement != SlotRequirement.PROHIBITED }
+        val avoidIds = request.context.sessionAvoidRepeatGarmentIds
+        val baseSlots = request.template.slots.filter { it.requirement != SlotRequirement.PROHIBITED }
+        val activeSlots = if (useCompleteSuit) {
+            listOf(
+                DressCodeSlot(
+                    role = OutfitSlotRole.COMPLETE_SUIT,
+                    allowedCategories = setOf(com.attire.wardrobe.core.model.GarmentCategory.SUIT),
+                    requirement = SlotRequirement.MANDATORY,
+                    requiresMatchingSet = true
+                )
+            ) + baseSlots.filter {
+                it.role != OutfitSlotRole.SUIT_JACKET && it.role != OutfitSlotRole.SUIT_TROUSERS
+            }
+        } else {
+            baseSlots
+        }
 
         val rawPools = activeSlots.map { slot ->
             val eligible = prep.eligibleByRole[slot.role].orEmpty()
-                .sortedWith(compareByDescending<Garment> { it.isFavourite }.thenBy { it.id })
+                .sortedWith(
+                    compareBy<Garment> { it.id in avoidIds }
+                        .thenBy { historySnapshot.lastWornDateByGarment[it.id] ?: java.time.LocalDate.MIN }
+                        .thenByDescending { it.isFavourite }
+                        .thenBy { it.id }
+                )
 
             // If a locked garment fits this slot and isn't already forced elsewhere, restrict to it
             val lockedForSlot = eligible.filter { it.id in lockedIds }
             val bounded = if (lockedForSlot.isNotEmpty()) {
                 lockedForSlot
-            } else if (slot.requirement == SlotRequirement.OPTIONAL && eligible.size > 6) {
-                // Keep search fast on 500-item wardrobes while preserving colour/warmth variety
-                eligible.distinctBy { "${it.primaryColor.color.code}:${it.warmth.code}:${it.pattern.code}" }.take(6)
-            } else if (eligible.size > 16) {
-                eligible.take(16)
+            } else if (widened) {
+                eligible
+            } else if (slot.requirement == SlotRequirement.OPTIONAL && eligible.size > 12) {
+                eligible.take(12)
+            } else if (eligible.size > 24) {
+                eligible.take(24)
             } else {
                 eligible
             }
@@ -436,7 +721,9 @@ class DeterministicRecommendationEngine(
             OutfitSlotRole.TROUSERS,
             OutfitSlotRole.SUIT_TROUSERS,
             OutfitSlotRole.BLAZER,
+            OutfitSlotRole.COMPLETE_SUIT,
             OutfitSlotRole.SUIT_JACKET,
+            OutfitSlotRole.NEHRU_JACKET,
             OutfitSlotRole.TIE,
             OutfitSlotRole.OVERCOAT,
             OutfitSlotRole.TRADITIONAL_TOP,

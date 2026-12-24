@@ -14,6 +14,7 @@ import com.attire.wardrobe.domain.compatibility.HardConstraintEvaluator
 import com.attire.wardrobe.domain.compatibility.RejectionDiagnostic
 import com.attire.wardrobe.domain.compatibility.RulebookCatalog
 import com.attire.wardrobe.domain.compatibility.StyleAndWeatherEvaluator
+import com.attire.wardrobe.domain.wardrobe.GarmentRoleResolver
 import java.util.UUID
 
 data class SwapOption(
@@ -107,7 +108,11 @@ class OutfitInteractionEngine {
         feedback: List<OutfitFeedback> = emptyList(),
         weights: ScoringWeights = ScoringWeights()
     ): List<SwapOption> {
-        val slot = template.slots.firstOrNull { it.role == slotToReplace } ?: return emptyList()
+        val isCompleteSuitSwap = slotToReplace == OutfitSlotRole.COMPLETE_SUIT &&
+            GarmentRoleResolver.isMatchingSuitTemplate(template)
+        if (!isCompleteSuitSwap && template.slots.none { it.role == slotToReplace }) {
+            return emptyList()
+        }
         val currentGarment = currentAssignments[slotToReplace]
         val baselineScore = StyleAndWeatherEvaluator.evaluate(currentAssignments, context, weights).totalScore
 

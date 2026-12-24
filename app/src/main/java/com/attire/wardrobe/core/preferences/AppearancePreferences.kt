@@ -24,6 +24,7 @@ import com.attire.wardrobe.core.model.TimeSegment
 import com.attire.wardrobe.core.model.WeatherConnectionStatus
 import com.attire.wardrobe.core.model.WeatherLayerPreferences
 import com.attire.wardrobe.core.model.WeatherRefreshInterval
+import com.attire.wardrobe.domain.compatibility.RecommendationStyle
 import com.attire.wardrobe.core.model.WidgetPrivacyMode
 import com.attire.wardrobe.core.model.WorkingEnvironment
 import kotlinx.coroutines.flow.Flow
@@ -126,7 +127,8 @@ data class AppearancePreferences(
     val lightWinterMinC: Double = 12.0,
     val sweaterRuleMode: LayerRuleMode = LayerRuleMode.RECOMMENDED,
     val upperThermalRuleMode: LayerRuleMode = LayerRuleMode.RECOMMENDED,
-    val overcoatRuleMode: LayerRuleMode = LayerRuleMode.RECOMMENDED
+    val overcoatRuleMode: LayerRuleMode = LayerRuleMode.RECOMMENDED,
+    val recommendationStyle: RecommendationStyle = RecommendationStyle.BALANCED
 ) {
     fun toWeatherLayerPreferences(): WeatherLayerPreferences = WeatherLayerPreferences(
         summerMinC = summerMinC,
@@ -245,6 +247,7 @@ class AppearancePreferencesRepository(
         val SWEATER_RULE_MODE = stringPreferencesKey("sweater_rule_mode")
         val UPPER_THERMAL_RULE_MODE = stringPreferencesKey("upper_thermal_rule_mode")
         val OVERCOAT_RULE_MODE = stringPreferencesKey("overcoat_rule_mode")
+        val RECOMMENDATION_STYLE = stringPreferencesKey("recommendation_style")
     }
 
     val preferencesFlow: Flow<AppearancePreferences> = dataStore.data.map { prefs ->
@@ -316,7 +319,8 @@ class AppearancePreferencesRepository(
             lightWinterMinC = prefs[Keys.LIGHT_WINTER_MIN_C] ?: 12.0,
             sweaterRuleMode = LayerRuleMode.fromCode(prefs[Keys.SWEATER_RULE_MODE]),
             upperThermalRuleMode = LayerRuleMode.fromCode(prefs[Keys.UPPER_THERMAL_RULE_MODE]),
-            overcoatRuleMode = LayerRuleMode.fromCode(prefs[Keys.OVERCOAT_RULE_MODE])
+            overcoatRuleMode = LayerRuleMode.fromCode(prefs[Keys.OVERCOAT_RULE_MODE]),
+            recommendationStyle = RecommendationStyle.fromCode(prefs[Keys.RECOMMENDATION_STYLE])
         )
     }
 
@@ -577,6 +581,12 @@ class AppearancePreferencesRepository(
             prefs[Keys.SWEATER_RULE_MODE] = prefsModel.sweaterRule.code
             prefs[Keys.UPPER_THERMAL_RULE_MODE] = prefsModel.upperThermalRule.code
             prefs[Keys.OVERCOAT_RULE_MODE] = prefsModel.overcoatRule.code
+        }
+    }
+
+    suspend fun setRecommendationStyle(style: RecommendationStyle) {
+        dataStore.edit { prefs ->
+            prefs[Keys.RECOMMENDATION_STYLE] = style.code
         }
     }
 }

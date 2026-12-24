@@ -69,6 +69,8 @@ fun SettingsScreen(
     onSetAskDailyOutfitQuestions: (Boolean) -> Unit = {},
     onSetDefaultLayeringPreference: (com.attire.wardrobe.core.model.LayeringPreference) -> Unit = {},
     onUpdateWeatherLayerPreferences: (com.attire.wardrobe.core.model.WeatherLayerPreferences) -> Unit = {},
+    onSelectRecommendationStyle: (com.attire.wardrobe.domain.compatibility.RecommendationStyle) -> Unit = {},
+    onOpenRulebook: (String?) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showFeedbackDialog by remember { mutableStateOf(false) }
@@ -462,6 +464,27 @@ fun SettingsScreen(
                     label = { Text(lp.displayName) }
                 )
             }
+        }
+        Text("Recommendation Style", style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            com.attire.wardrobe.domain.compatibility.RecommendationStyle.entries.forEach { style ->
+                FilterChip(
+                    selected = preferences.recommendationStyle == style,
+                    onClick = { onSelectRecommendationStyle(style) },
+                    label = { Text(style.displayName) }
+                )
+            }
+        }
+        Text(
+            text = preferences.recommendationStyle.description,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        OutlinedButton(
+            onClick = { onOpenRulebook(null) },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Attire Rulebook (Fashion & Outfit Rules)")
         }
         val wlPrefs = preferences.toWeatherLayerPreferences()
         Text("Sweater (< 12°C)", style = MaterialTheme.typography.labelMedium)

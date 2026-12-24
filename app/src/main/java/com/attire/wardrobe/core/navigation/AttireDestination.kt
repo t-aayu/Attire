@@ -34,6 +34,7 @@ object AttireRoutes {
     const val TRAVEL = "travel"
     const val WARDROBE_INSIGHTS = "wardrobe_insights"
     const val RULE_MANAGEMENT = "rule_management"
+    const val RULEBOOK = "rulebook?ruleId={ruleId}"
     const val DRESS_SCHEDULES = "dress_schedules"
     const val SCHEDULE_IMPORT = "schedule_import"
     const val APP_HEALTH = "app_health"
@@ -41,4 +42,6 @@ object AttireRoutes {
 
     fun garmentEdit(garmentId: String): String = "garment/edit/$garmentId"
     fun garmentDetails(garmentId: String): String = "garment/details/$garmentId"
+    fun rulebook(ruleId: String? = null): String =
+        if (ruleId.isNullOrBlank()) "rulebook" else "rulebook?ruleId=$ruleId"
 }

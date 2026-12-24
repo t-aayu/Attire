@@ -99,6 +99,7 @@ import com.attire.wardrobe.core.model.WeatherLocation
 import com.attire.wardrobe.data.local.PhotoStorageManager
 import com.attire.wardrobe.data.repository.GarmentWithPhotos
 import com.attire.wardrobe.domain.compatibility.RankedOutfit
+import com.attire.wardrobe.domain.compatibility.RulebookCatalog
 import com.attire.wardrobe.domain.outfit.SwapOption
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -145,6 +146,8 @@ fun TodayScreen(
     onApplyProposedAdjustment: () -> Unit = {},
     onKeepOriginalFromProposal: () -> Unit = {},
     onRegenerateFromProposal: () -> Unit = {},
+    onShowLessPreferredCombinations: () -> Unit = {},
+    onOpenRulebook: (String?) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showTemplateSheet by remember { mutableStateOf(false) }
@@ -521,11 +524,32 @@ fun TodayScreen(
                         )
                     }
                     uiState.diagnostics.forEach { diag ->
-                        Text(
-                            text = "• ${diag.reason}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        val hr = RulebookCatalog.humanReadableDiagnostic(diag)
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "• ${hr.title}: ${hr.message}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (hr.ruleId.isNotBlank() && hr.hasRuleEntry) {
+                                Text(
+                                    text = "Rule ${hr.ruleId} · View explanation",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .padding(start = 10.dp)
+                                        .clickable { onOpenRulebook(hr.ruleId) }
+                                )
+                            }
+                        }
+                    }
+                    if (uiState.hasOnlyLowConfidenceOutfits) {
+                        OutlinedButton(
+                            onClick = onShowLessPreferredCombinations,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Show less preferred combinations")
+                        }
                     }
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -544,10 +568,7 @@ fun TodayScreen(
             // Primary Outfit Card
             val qualityLabel = when {
                 !outfit.outfit.isCompliantWithTemplate -> "Manual override (check dress code)"
-                uiState.lowStyleConfidence -> "Limited wardrobe options"
-                outfit.totalScore >= 75.0 -> "Recommended"
-                outfit.totalScore >= 60.0 -> "Good option"
-                else -> "Suitable with minor considerations"
+                else -> outfit.qualityBand.displayLabel
             }
 
             ElevatedCard(
@@ -634,11 +655,36 @@ fun TodayScreen(
 
                     if (outfit.explanations.isNotEmpty()) {
                         HorizontalDivider()
+                        var showScoreDetails by remember(outfit.outfit.fingerprint()) { mutableStateOf(false) }
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = "Why this outfit?",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
                             outfit.explanations.forEach { reason ->
                                 Text(
                                     text = "• $reason",
                                     style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                            Text(
+                                text = if (showScoreDetails) "Hide recommendation details" else "View recommendation details",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .padding(top = 4.dp)
+                                    .clickable { showScoreDetails = !showScoreDetails }
+                            )
+                            if (showScoreDetails) {
+                                val bd = outfit.componentScores
+                                val weatherPart = bd.weather?.let { " · Weather ${it.toInt()}" } ?: ""
+                                Text(
+                                    text = "Overall match: ${outfit.totalScore.toInt()}/100 (${outfit.qualityBand.displayLabel}) · " +
+                                        "Colour ${bd.colour.toInt()} · Pattern ${bd.patternAndStyle.toInt()}$weatherPart · " +
+                                        "Rotation ${bd.rotation.toInt()} · Preference ${bd.preference.toInt()}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -773,7 +819,7 @@ fun TodayScreen(
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Text(
-                                    text = "Good alternative",
+                                    text = alt.qualityBand.displayLabel,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.primary
                                 )

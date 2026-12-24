@@ -202,6 +202,23 @@ fun WardrobeInsightsScreen(
                     fontWeight = FontWeight.SemiBold
                 )
             }
+            if (coverage.templateSummaries.isNotEmpty()) {
+                item {
+                    val completeCount = coverage.templateSummaries.count { it.isStructurallyComplete }
+                    val wearableCount = coverage.templateSummaries.count { it.isCurrentlyWearable }
+                    val tempUnavailCount = coverage.templateSummaries.count { it.isStructurallyComplete && !it.isCurrentlyWearable }
+                    val needsGarmentsCount = coverage.templateSummaries.count { !it.isStructurallyComplete }
+                    Card(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Approved Combinations (${coverage.templateSummaries.size})", fontWeight = FontWeight.Medium)
+                            Text(
+                                "Wearable now: $wearableCount · Complete: $completeCount · Temporarily unavailable: $tempUnavailCount · Needs garments: $needsGarmentsCount",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                }
+            }
             items(coverage.items) { gap ->
                 Card(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

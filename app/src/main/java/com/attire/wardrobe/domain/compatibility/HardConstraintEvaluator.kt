@@ -6,6 +6,7 @@ import com.attire.wardrobe.core.model.DressCodeSlot
 import com.attire.wardrobe.core.model.DressCodeTemplate
 import com.attire.wardrobe.core.model.FeedbackType
 import com.attire.wardrobe.core.model.Garment
+import com.attire.wardrobe.core.model.GarmentCategory
 import com.attire.wardrobe.core.model.GarmentColor
 import com.attire.wardrobe.core.model.GarmentPattern
 import com.attire.wardrobe.core.model.GarmentSet
@@ -14,6 +15,7 @@ import com.attire.wardrobe.core.model.OutfitFeedback
 import com.attire.wardrobe.core.model.OutfitSlotRole
 import com.attire.wardrobe.core.model.SetStandalonePolicy
 import com.attire.wardrobe.core.model.SlotRequirement
+import com.attire.wardrobe.domain.wardrobe.GarmentRoleResolver
 
 /**
  * Enforces Rulebook hard constraints R01-R07 before scoring.
@@ -59,6 +61,7 @@ object HardConstraintEvaluator {
 
         // Validate locked garments (R06)
         val activeSlots = template.slots.filter { it.requirement != SlotRequirement.PROHIBITED }
+        val isSuitTemplate = GarmentRoleResolver.isMatchingSuitTemplate(template)
         for (lockedId in context.lockedGarmentIds) {
             val g = garmentsById[lockedId]
             if (g == null || g.archivedAtEpochMs != null || !g.availability.isWearableCandidate || !g.condition.isRecommendationEligible) {
@@ -67,20 +70,37 @@ object HardConstraintEvaluator {
                 diagnostics += RejectionDiagnostic("R03", "Locked garment '${g.displayName}' is also excluded.")
             } else if (g.category in template.prohibitedCategories) {
                 diagnostics += RejectionDiagnostic("R02", "Locked garment '${g.displayName}' is prohibited by ${template.name}.")
-            } else if (activeSlots.none { g.category in it.allowedCategories }) {
+            } else if (
+                activeSlots.none { GarmentRoleResolver.canFulfilSlot(g, it, template, setById) } &&
+                !(isSuitTemplate && GarmentRoleResolver.isCompleteSuit(g, setById))
+            ) {
                 diagnostics += RejectionDiagnostic("R07", "Locked garment '${g.displayName}' does not fit any slot in ${template.name}.")
             }
         }
 
         val pools = LinkedHashMap<OutfitSlotRole, List<Garment>>()
+        val completeSuitCandidates = if (isSuitTemplate) {
+            globallyEligible.filter { g ->
+                GarmentRoleResolver.isCompleteSuit(g, setById) &&
+                    isEligibleForDressProfileRole(g, OutfitSlotRole.COMPLETE_SUIT, template, context)
+            }
+        } else {
+            emptyList()
+        }
+        if (isSuitTemplate) {
+            pools[OutfitSlotRole.COMPLETE_SUIT] = completeSuitCandidates
+        }
+
         for (slot in activeSlots) {
             val candidates = globallyEligible.filter { g ->
                 isEligibleForSlot(g, slot, template, setById) &&
                     isEligibleForDressProfile(g, slot, template, context)
             }
+            val isSuitComponentSlot = isSuitTemplate &&
+                (slot.role == OutfitSlotRole.SUIT_JACKET || slot.role == OutfitSlotRole.SUIT_TROUSERS)
             val isRequiredSlot = slot.requirement == SlotRequirement.MANDATORY ||
                 slot.role in requiredWeatherLayers
-            if (isRequiredSlot && candidates.isEmpty()) {
+            if (isRequiredSlot && candidates.isEmpty() && !(isSuitComponentSlot && completeSuitCandidates.isNotEmpty())) {
                 val reason = if (slot.role in requiredWeatherLayers && slot.requirement != SlotRequirement.MANDATORY) {
                     RejectionDiagnostic(
                         "W_LAYER",
@@ -108,7 +128,7 @@ object HardConstraintEvaluator {
         template: DressCodeTemplate,
         setById: Map<String, GarmentSet>
     ): Boolean {
-        if (garment.category !in slot.allowedCategories) return false
+        if (!GarmentRoleResolver.canFulfilSlot(garment, slot, template, setById)) return false
 
         val set = garment.setId?.let { setById[it] }
         val slotRequiresSet = slot.requiresMatchingSet || template.requiresMatchingSet
@@ -120,7 +140,6 @@ object HardConstraintEvaluator {
         // R04: A garment with LINKED_ONLY policy cannot be used as an independent separate
         // unless the outfit includes its required linked set members.
         if (set != null && set.standalonePolicy == SetStandalonePolicy.LINKED_ONLY && !slotRequiresSet) {
-            // Only allow if another slot in the template can complete the set; checked at outfit level too.
             val memberCount = set.members.count { it.isRequired }
             if (memberCount > 1 && template.slots.none { it.role == OutfitSlotRole.SUIT_TROUSERS || it.role == OutfitSlotRole.SUIT_JACKET }) {
                 return false
@@ -135,10 +154,17 @@ object HardConstraintEvaluator {
         slot: DressCodeSlot,
         template: DressCodeTemplate,
         context: OutfitContext
+    ): Boolean = isEligibleForDressProfileRole(garment, slot.role, template, context)
+
+    private fun isEligibleForDressProfileRole(
+        garment: Garment,
+        role: OutfitSlotRole,
+        template: DressCodeTemplate,
+        context: OutfitContext
     ): Boolean {
         when (template.dressCodeKind) {
             DressCodeKind.ACADEMY_FORMAL -> {
-                if (slot.role == OutfitSlotRole.SHIRT) {
+                if (role == OutfitSlotRole.SHIRT) {
                     val c = garment.primaryColor.color
                     if (c.isKnownPaletteColor && c.lightness != ColorLightness.LIGHT) {
                         return false
@@ -147,12 +173,12 @@ object HardConstraintEvaluator {
                         return false
                     }
                 }
-                if (slot.role == OutfitSlotRole.SOCKS && garment.primaryColor.color == GarmentColor.WHITE) {
+                if (role == OutfitSlotRole.SOCKS && garment.primaryColor.color == GarmentColor.WHITE) {
                     return false
                 }
             }
             DressCodeKind.ACADEMY_CEREMONIAL -> {
-                if (slot.role == OutfitSlotRole.SUIT_JACKET || slot.role == OutfitSlotRole.SUIT_TROUSERS) {
+                if (role == OutfitSlotRole.SUIT_JACKET || role == OutfitSlotRole.SUIT_TROUSERS || role == OutfitSlotRole.COMPLETE_SUIT) {
                     val c = garment.primaryColor.color
                     if (c != GarmentColor.BLACK && c != GarmentColor.WHITE) {
                         return false
@@ -181,13 +207,29 @@ object HardConstraintEvaluator {
         }
 
         // R02: Mandatory slots filled & no prohibited categories
+        val completeSuit = assignments[OutfitSlotRole.COMPLETE_SUIT]
+        val isSuitTemplate = GarmentRoleResolver.isMatchingSuitTemplate(template)
+        if (completeSuit != null) {
+            if (!isSuitTemplate || !GarmentRoleResolver.isCompleteSuit(completeSuit, setById)) {
+                failures += RejectionDiagnostic("R02", "${completeSuit.displayName} cannot be used as a complete suit in ${template.name}.")
+            }
+            if (assignments.containsKey(OutfitSlotRole.SUIT_JACKET) ||
+                assignments.containsKey(OutfitSlotRole.SUIT_TROUSERS) ||
+                assignments.containsKey(OutfitSlotRole.TROUSERS)
+            ) {
+                failures += RejectionDiagnostic("R04", "Complete suit cannot be combined with separate suit components or unrelated trousers.")
+            }
+        }
+
         for (slot in template.slots) {
             val assigned = assignments[slot.role]
+            val coveredByCompleteSuit = completeSuit != null &&
+                (slot.role == OutfitSlotRole.SUIT_JACKET || slot.role == OutfitSlotRole.SUIT_TROUSERS)
             when (slot.requirement) {
                 SlotRequirement.MANDATORY -> {
-                    if (assigned == null) {
+                    if (assigned == null && !coveredByCompleteSuit) {
                         failures += RejectionDiagnostic("R02", "Missing required ${slot.role.displayName.lowercase()}.")
-                    } else if (assigned.category !in slot.allowedCategories) {
+                    } else if (assigned != null && !GarmentRoleResolver.canFulfilSlot(assigned, slot, template, setById)) {
                         failures += RejectionDiagnostic("R02", "${assigned.displayName} is not valid for ${slot.role.displayName}.")
                     }
                 }
@@ -197,7 +239,7 @@ object HardConstraintEvaluator {
                     }
                 }
                 SlotRequirement.OPTIONAL -> {
-                    if (assigned != null && assigned.category !in slot.allowedCategories) {
+                    if (assigned != null && !GarmentRoleResolver.canFulfilSlot(assigned, slot, template, setById)) {
                         failures += RejectionDiagnostic("R02", "${assigned.displayName} is not valid for ${slot.role.displayName}.")
                     }
                 }
@@ -235,14 +277,13 @@ object HardConstraintEvaluator {
         // R04: Matching suit & LINKED_ONLY set integrity
         val suitJacket = assignments[OutfitSlotRole.SUIT_JACKET] ?: assignments[OutfitSlotRole.BLAZER]
         val suitTrousers = assignments[OutfitSlotRole.SUIT_TROUSERS] ?: assignments[OutfitSlotRole.TROUSERS]
-        val needsMatchingSet = template.requiresMatchingSet ||
-            template.slots.any { it.requirement == SlotRequirement.MANDATORY && it.requiresMatchingSet }
+        val needsMatchingSet = GarmentRoleResolver.isMatchingSuitTemplate(template)
 
-        if (needsMatchingSet) {
+        if (needsMatchingSet && completeSuit == null) {
             if (suitJacket == null || suitTrousers == null ||
                 suitJacket.setId == null || suitJacket.setId != suitTrousers.setId
             ) {
-                failures += RejectionDiagnostic("R04", "Matching suit requires linked jacket and trousers from the same set.")
+                failures += RejectionDiagnostic("R04", "Matching suit requires a complete suit or linked jacket and trousers from the same set.")
             }
         }
 
@@ -272,7 +313,8 @@ object HardConstraintEvaluator {
             template.dressCodeKind == DressCodeKind.ACADEMY_FORMAL ||
             template.dressCodeKind == DressCodeKind.ACADEMY_CEREMONIAL
         if (needsFormalUpper) {
-            val hasUnderlyingFormalJacket = assignments[OutfitSlotRole.BLAZER] != null ||
+            val hasUnderlyingFormalJacket = assignments[OutfitSlotRole.COMPLETE_SUIT] != null ||
+                assignments[OutfitSlotRole.BLAZER] != null ||
                 assignments[OutfitSlotRole.SUIT_JACKET] != null ||
                 assignments[OutfitSlotRole.NEHRU_JACKET] != null ||
                 assignments[OutfitSlotRole.TRADITIONAL_JACKET] != null ||

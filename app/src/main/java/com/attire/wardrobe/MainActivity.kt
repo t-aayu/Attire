@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -53,6 +54,7 @@ import com.attire.wardrobe.feature.planner.ScheduleImportScreen
 import com.attire.wardrobe.feature.planner.ScheduleImportViewModel
 import com.attire.wardrobe.feature.settings.AboutAttireScreen
 import com.attire.wardrobe.feature.settings.AppHealthScreen
+import com.attire.wardrobe.feature.settings.AttireRulebookScreen
 import com.attire.wardrobe.feature.settings.RuleManagementScreen
 import com.attire.wardrobe.feature.settings.RuleManagementViewModel
 import com.attire.wardrobe.feature.settings.SettingsScreen
@@ -362,6 +364,8 @@ fun AttireShell(
                     onApplyProposedAdjustment = todayViewModel::applyProposedAdjustment,
                     onKeepOriginalFromProposal = todayViewModel::keepOriginalOutfitFromProposal,
                     onRegenerateFromProposal = todayViewModel::regenerateFromProposal,
+                    onShowLessPreferredCombinations = todayViewModel::showLessPreferredCombinations,
+                    onOpenRulebook = { ruleId -> navController.navigate(AttireRoutes.rulebook(ruleId)) },
                     onOpenHistory = {
                         navController.navigate(PrimaryDestination.HISTORY.route) {
                             popUpTo(navController.graph.findStartDestination().id) {
@@ -480,6 +484,8 @@ fun AttireShell(
                     onOpenBackupRestore = { navController.navigate(AttireRoutes.BACKUP_RESTORE) },
                     onOpenInsights = { navController.navigate(AttireRoutes.WARDROBE_INSIGHTS) },
                     onOpenRuleManagement = { navController.navigate(AttireRoutes.RULE_MANAGEMENT) },
+                    onOpenRulebook = { ruleId -> navController.navigate(AttireRoutes.rulebook(ruleId)) },
+                    onSelectRecommendationStyle = settingsViewModel::setRecommendationStyle,
                     onOpenTravel = { navController.navigate(AttireRoutes.TRAVEL) },
                     onOpenAppHealth = { navController.navigate(AttireRoutes.APP_HEALTH) },
                     onOpenAbout = { navController.navigate(AttireRoutes.ABOUT) },
@@ -546,6 +552,23 @@ fun AttireShell(
                     )
                 )
                 RuleManagementScreen(viewModel = ruleVm)
+            }
+
+            composable(
+                route = AttireRoutes.RULEBOOK,
+                arguments = listOf(
+                    navArgument("ruleId") {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    }
+                )
+            ) { backStackEntry ->
+                AttireRulebookScreen(
+                    initialRuleId = backStackEntry.arguments?.getString("ruleId"),
+                    onNavigateBack = { navController.popBackStack() },
+                    onOpenRuleManagement = { navController.navigate(AttireRoutes.RULE_MANAGEMENT) }
+                )
             }
 
             composable(AttireRoutes.SCHEDULE_IMPORT) {
@@ -720,6 +743,16 @@ fun AttireShell(
                 val associatedSet = detailItem?.garment?.setId?.let { sid ->
                     sets.firstOrNull { it.id == sid }
                 }
+                val compatibilitySummary = remember(detailItem, todayUiState.wardrobeById, sets, todayUiState.templates) {
+                    detailItem?.garment?.let { garment ->
+                        com.attire.wardrobe.domain.wardrobe.WardrobeCoverageEngine.analyzeGarmentCompatibility(
+                            garment = garment,
+                            allWardrobe = todayUiState.wardrobeById.values.map { it.garment },
+                            garmentSets = sets,
+                            templates = todayUiState.templates
+                        )
+                    }
+                }
 
                 GarmentDetailsScreen(
                     garmentWithPhotos = detailItem,
@@ -753,6 +786,17 @@ fun AttireShell(
                     },
                     onMarkReusable = {
                         startupScope.launch { container.maintenanceRepository.markInspectedReusable(garmentId) }
+                    },
+                    compatibilitySummary = compatibilitySummary,
+                    onBuildOutfitWithGarment = { gId ->
+                        todayViewModel.buildOutfitWithGarment(gId)
+                        navController.navigate(PrimaryDestination.TODAY.route) {
+                            popUpTo(navController.graph.findStartDestination().id) {
+                                saveState = true
+                            }
+                            launchSingleTop = true
+                            restoreState = true
+                        }
                     }
                 )
             }

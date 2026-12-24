@@ -4,6 +4,7 @@ import com.attire.wardrobe.core.model.ColdTolerance
 import com.attire.wardrobe.core.model.ColorSource
 import com.attire.wardrobe.core.model.ColorSpec
 import com.attire.wardrobe.core.model.DailyThermalPreference
+import com.attire.wardrobe.core.model.DayPlanSlotConfig
 import com.attire.wardrobe.core.model.DressCodeKind
 import com.attire.wardrobe.core.model.DressCodeSlot
 import com.attire.wardrobe.core.model.DressCodeTemplate
@@ -19,6 +20,7 @@ import com.attire.wardrobe.core.model.GarmentSetMember
 import com.attire.wardrobe.core.model.GarmentWarmth
 import com.attire.wardrobe.core.model.LayerRuleMode
 import com.attire.wardrobe.core.model.LayeringPreference
+import com.attire.wardrobe.core.model.MultiDayPlanRequest
 import com.attire.wardrobe.core.model.OutfitContext
 import com.attire.wardrobe.core.model.OutfitSlotRole
 import com.attire.wardrobe.core.model.SeasonalClassification
@@ -33,7 +35,9 @@ import com.attire.wardrobe.domain.compatibility.DeterministicRecommendationEngin
 import com.attire.wardrobe.domain.compatibility.RecommendationRequest
 import com.attire.wardrobe.domain.compatibility.WeatherLayerEvaluator
 import com.attire.wardrobe.domain.outfit.BuiltInTemplates
+import com.attire.wardrobe.domain.outfit.MultiDayPlannerEngine
 import com.attire.wardrobe.domain.outfit.OutfitAdjustmentEngine
+import com.attire.wardrobe.domain.wardrobe.WardrobeCoverageEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -320,5 +324,97 @@ class SimplifiedTemplateEngineAndQuickCheckTest {
             prefs
         )
         assertEquals(SeasonalClassification.WINTER, eval.resolvedSeason)
+    }
+
+    @Test
+    fun regenerateAndWeeklyPlanner_rotateTiesInsteadOfRepeatingOneTie() {
+        val tpl = BuiltInTemplates.formalWinter()
+        val wardrobe = listOf(
+            garment("shirt-white", GarmentCategory.SHIRT, GarmentColor.WHITE),
+            garment("shirt-blue", GarmentCategory.SHIRT, GarmentColor.LIGHT_BLUE),
+            garment("trousers-grey", GarmentCategory.TROUSERS, GarmentColor.DARK_GREY),
+            garment("blazer-navy", GarmentCategory.BLAZER, GarmentColor.NAVY),
+            garment("tie-maroon", GarmentCategory.TIE, GarmentColor.MAROON).copy(isFavourite = true),
+            garment("tie-navy", GarmentCategory.TIE, GarmentColor.NAVY),
+            garment("shoes-black", GarmentCategory.SHOES, GarmentColor.BLACK)
+        )
+
+        // 1. Regenerate avoids repeating the first tie
+        val first = engine.recommend(
+            RecommendationRequest(
+                wardrobe = wardrobe,
+                garmentSets = emptyList(),
+                template = tpl,
+                context = baseContext(templateId = tpl.id, tempC = 15.0)
+            )
+        ).primaryOutfit!!.outfit
+        val firstTieId = first.items.first { it.role == OutfitSlotRole.TIE }.garmentId
+
+        val regen = engine.recommend(
+            RecommendationRequest(
+                wardrobe = wardrobe,
+                garmentSets = emptyList(),
+                template = tpl,
+                context = baseContext(templateId = tpl.id, tempC = 15.0).copy(
+                    sessionExcludedOutfitFingerprints = setOf(first.fingerprint()),
+                    sessionAvoidRepeatGarmentIds = setOf(firstTieId)
+                )
+            )
+        ).primaryOutfit!!.outfit
+        val regenTieId = regen.items.first { it.role == OutfitSlotRole.TIE }.garmentId
+        assertFalse("Regenerate should pick a different tie", firstTieId == regenTieId)
+
+        // 2. Weekly planner rotates across available ties
+        val planner = MultiDayPlannerEngine(engine)
+        val slots = (0..3).map { offset ->
+            DayPlanSlotConfig(
+                localDateIso = "2026-12-${24 + offset}",
+                segment = TimeSegment.ACADEMIC,
+                template = tpl
+            )
+        }
+        val planResult = planner.generatePlan(
+            MultiDayPlanRequest(
+                slots = slots,
+                wardrobe = wardrobe,
+                garmentSets = emptyList(),
+                zoneId = "Asia/Kolkata"
+            )
+        )
+        val plannedTieIds = planResult.candidates
+            .mapNotNull { cand -> cand.plan?.items?.firstOrNull { it.role == OutfitSlotRole.TIE }?.garmentId }
+            .toSet()
+        assertEquals("Weekly planner should use both ties", 2, plannedTieIds.size)
+    }
+
+    @Test
+    fun suitIsNotTreatedAsBlazer_andCoverageRecognizesSuitGarment() {
+        val suitOnly = garment("suit-navy", GarmentCategory.SUIT, GarmentColor.NAVY)
+        val shirt = garment("shirt-white", GarmentCategory.SHIRT, GarmentColor.WHITE)
+        val trousers = garment("trousers-grey", GarmentCategory.TROUSERS, GarmentColor.DARK_GREY)
+        val tie = garment("tie-maroon", GarmentCategory.TIE, GarmentColor.MAROON)
+        val shoes = garment("shoes-black", GarmentCategory.SHOES, GarmentColor.BLACK)
+
+        // Suit must NOT satisfy a blazer-only separates slot in Formal Winter
+        val formalResult = engine.recommend(
+            RecommendationRequest(
+                wardrobe = listOf(suitOnly, shirt, trousers, tie, shoes),
+                garmentSets = emptyList(),
+                template = BuiltInTemplates.formalWinter(),
+                context = baseContext(templateId = BuiltInTemplates.formalWinter().id, tempC = 14.0)
+            )
+        )
+        assertNull("Suit (jacket+trousers) should not be treated as a standalone blazer", formalResult.primaryOutfit)
+
+        // Coverage & Gap Analysis must recognize a SUIT garment as covering Lounge Suit
+        val report = WardrobeCoverageEngine.analyze(
+            wardrobe = listOf(suitOnly, shirt, trousers, tie, shoes),
+            garmentSets = emptyList(),
+            templates = listOf(BuiltInTemplates.loungeSuit())
+        )
+        assertFalse(
+            "Suit garment should satisfy matching suit coverage without false missing-suit gap",
+            report.items.any { it.category == GarmentCategory.SUIT }
+        )
     }
 }

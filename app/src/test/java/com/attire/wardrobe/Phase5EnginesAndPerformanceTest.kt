@@ -277,7 +277,10 @@ class Phase5EnginesAndPerformanceTest {
             garmentSets = emptyList(),
             templates = listOf(BuiltInTemplates.formalWinter())
         )
-        assertTrue(noSweaterCoverage.items.any { it.status == CoverageStatus.LIMITED_OPTIONS })
+        assertTrue(
+            "Ordinary shirts/trousers/blazers should not produce misleading missing-warm-layer gaps",
+            noSweaterCoverage.items.none { it.status == CoverageStatus.LIMITED_OPTIONS }
+        )
     }
 
     @Test

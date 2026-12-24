@@ -114,6 +114,12 @@ class SettingsViewModel(
         }
     }
 
+    fun setRecommendationStyle(style: com.attire.wardrobe.domain.compatibility.RecommendationStyle) {
+        viewModelScope.launch {
+            preferencesRepository.setRecommendationStyle(style)
+        }
+    }
+
     fun setPostWearPromptEnabled(enabled: Boolean) {
         viewModelScope.launch {
             preferencesRepository.setPostWearPromptEnabled(enabled)
